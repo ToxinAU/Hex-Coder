@@ -13,7 +13,8 @@ downloaded after install (PHP, Node, ...).
    and line numbers still to do.
 3. **HTML/CSS/JS preview** (done, v0.3): local server on 127.0.0.1 serves the project folder
    to a WebView, with a console panel for JS errors and logs.
-4. **Runtime downloader + PHP**: `runtimes.json` in GitHub Releases (version, URL, sha256),
+4. **Runtime downloader + PHP** (app side done, v0.4; PHP binary still to be built, see
+   docs/RUNTIMES.md): `runtimes.json` in GitHub Releases (version, URL, sha256),
    download to `filesDir/runtimes/`, verify sha256, `setExecutable`, run with `ProcessBuilder`,
    preview on `localhost`.
 5. **More runtimes**: Node, Python, and others via the same manifest.

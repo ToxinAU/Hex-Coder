@@ -23,6 +23,7 @@
         <activity android:name=".SettingsActivity" />
         <activity android:name=".FilesActivity" />
         <activity android:name=".PreviewActivity" />
+        <activity android:name=".RuntimesActivity" />
         <activity
             android:name=".EditorActivity"
             android:windowSoftInputMode="adjustResize" />

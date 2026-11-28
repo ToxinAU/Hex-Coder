@@ -1,5 +1,6 @@
 package com.hex.coder;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.AdapterView;
@@ -55,6 +56,9 @@ public class SettingsActivity extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
+
+        findViewById(R.id.btnRuntimes).setOnClickListener(
+                v -> startActivity(new Intent(this, RuntimesActivity.class)));
 
         findViewById(R.id.btnSave).setOnClickListener(v -> {
             Providers.Info info = providers.get(spinner.getSelectedItemPosition());

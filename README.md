@@ -16,6 +16,9 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v0.4: runtime downloader (Settings, Runtimes) and PHP preview support, once a runtime build is
+published in runtimes.json.
+
 v0.3: AI chat with your own API key, rendered code cards (Copy / Save), projects and files,
 editor, and a live HTML/CSS/JS preview with console. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 
