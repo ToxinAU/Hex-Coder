@@ -17,6 +17,7 @@ import com.hex.coder.ai.AiProvider;
 import com.hex.coder.ai.Message;
 import com.hex.coder.ai.Providers;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,6 +34,7 @@ public class MainActivity extends AppCompatActivity {
     private EditText input;
     private MaterialButton sendButton;
     private SecureStore store;
+    private ProjectStore projects;
     private AiProvider provider;
     private boolean busy;
 
@@ -46,7 +48,10 @@ public class MainActivity extends AppCompatActivity {
         input = findViewById(R.id.input);
         sendButton = findViewById(R.id.btnSend);
         store = new SecureStore(this);
+        projects = new ProjectStore(this);
 
+        findViewById(R.id.btnFiles).setOnClickListener(
+                v -> startActivity(new Intent(this, FilesActivity.class)));
         findViewById(R.id.btnSettings).setOnClickListener(
                 v -> startActivity(new Intent(this, SettingsActivity.class)));
         sendButton.setOnClickListener(v -> {
@@ -117,7 +122,11 @@ public class MainActivity extends AppCompatActivity {
             finished = true;
             if (buffer.length() > 0) {
                 history.add(new Message("assistant", buffer.toString()));
-                if (error != null) view.append("\n\n[" + error + "]");
+                if (error != null) {
+                    view.append("\n\n[" + error + "]");
+                } else {
+                    addCodeActions(buffer.toString());
+                }
             } else if (error != null) {
                 // Nothing was produced: drop the question so the user can retry it.
                 history.remove(history.size() - 1);
@@ -135,6 +144,46 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (provider != null) provider.cancel();
+    }
+
+    /** Adds a "Save" button under the reply for every code block it contains. */
+    private void addCodeActions(String reply) {
+        for (CodeBlocks.Block block : CodeBlocks.parse(reply)) {
+            MaterialButton button = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            button.setAllCaps(false);
+            button.setTextSize(13);
+            button.setText(block.name != null ? "Save " + block.name : "Save code as…");
+            button.setOnClickListener(v -> {
+                if (block.name != null) {
+                    saveBlock(block.name, block.code);
+                } else {
+                    Dialogs.prompt(this, "File name", "index.html", "",
+                            name -> saveBlock(name, block.code));
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.START;
+            lp.topMargin = dp(6);
+            messages.addView(button, lp);
+        }
+        scrollToBottom();
+    }
+
+    private void saveBlock(String name, String code) {
+        if (!ProjectStore.validFileName(name)) {
+            Toast.makeText(this, "Invalid file name", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String project = projects.current();
+        try {
+            projects.write(project, name, code);
+            Toast.makeText(this, "Saved " + name + " in " + project, Toast.LENGTH_SHORT).show();
+        } catch (IOException e) {
+            Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void setBusy(boolean value) {

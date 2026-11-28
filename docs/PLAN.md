@@ -6,10 +6,11 @@ downloaded after install (PHP, Node, ...).
 
 ## Steps
 
-1. **AI chat + API key** (done in v0.1): encrypted key storage, provider registry
+1. **AI chat + API key** (done, v0.1): encrypted key storage, provider registry
    (Claude, OpenAI, Gemini, OpenRouter), streaming replies.
-2. **Code editor + file manager**: project folders in app storage, syntax highlighting,
-   "Apply to file" on code blocks from AI replies.
+2. **Code editor + file manager** (done, v0.2): projects and files in app storage, plain
+   editor with autosave, "Save" button on code blocks from AI replies. Syntax highlighting
+   and line numbers still to do.
 3. **HTML/CSS/JS preview**: WebView serving the project folder.
 4. **Runtime downloader + PHP**: `runtimes.json` in GitHub Releases (version, URL, sha256),
    download to `filesDir/runtimes/`, verify sha256, `setExecutable`, run with `ProcessBuilder`,

@@ -20,5 +20,9 @@
         </activity>
 
         <activity android:name=".SettingsActivity" />
+        <activity android:name=".FilesActivity" />
+        <activity
+            android:name=".EditorActivity"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

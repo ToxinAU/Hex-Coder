@@ -26,6 +26,16 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btnFiles"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:padding="8dp"
+            android:text="Files"
+            android:textColor="@color/accent"
+            android:textSize="15sp" />
+
+        <TextView
             android:id="@+id/btnSettings"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -71,6 +81,7 @@
             android:background="@drawable/input_bg"
             android:hint="Describe what to build…"
             android:inputType="textMultiLine|textCapSentences"
+            android:imeOptions="flagNoExtractUi"
             android:maxLines="6"
             android:minHeight="48dp"
             android:padding="12dp"
