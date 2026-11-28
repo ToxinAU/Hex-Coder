@@ -9,4 +9,10 @@
     <color name="bubble_ai">#EDEDF0</color>
     <color name="divider">#E3E3E8</color>
     <color name="code_bg">#F4F4F7</color>
+    <color name="syn_keyword">#6D28D9</color>
+    <color name="syn_string">#15803D</color>
+    <color name="syn_number">#B45309</color>
+    <color name="syn_comment">#8A8A93</color>
+    <color name="syn_tag">#BE185D</color>
+    <color name="syn_attr">#0369A1</color>
 </resources>

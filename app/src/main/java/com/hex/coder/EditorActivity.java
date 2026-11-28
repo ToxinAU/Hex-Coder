@@ -2,6 +2,10 @@ package com.hex.coder;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -15,11 +19,17 @@ public class EditorActivity extends AppCompatActivity {
 
     public static final String EXTRA_PATH = "path";
 
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private ProjectStore store;
     private String project;
     private String path;
     private EditText editor;
+    private TextView gutter;
+    private SyntaxHighlighter highlighter;
     private String savedText;
+    private int gutterLines = -1;
+
+    private final Runnable highlightTask = () -> highlighter.apply(editor.getText());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,6 +40,7 @@ public class EditorActivity extends AppCompatActivity {
         project = store.current();
         path = getIntent().getStringExtra(EXTRA_PATH);
         editor = findViewById(R.id.editor);
+        gutter = findViewById(R.id.gutter);
         ((TextView) findViewById(R.id.fileTitle)).setText(path);
 
         try {
@@ -39,10 +50,34 @@ public class EditorActivity extends AppCompatActivity {
             finish();
             return;
         }
+
+        // Lines never wrap: the editor scrolls sideways, so line numbers stay aligned.
+        int width = getResources().getDisplayMetrics().widthPixels;
+        editor.setMinWidth(width - Math.round(56 * getResources().getDisplayMetrics().density));
+
+        highlighter = new SyntaxHighlighter(this, path);
         if (savedInstanceState == null) editor.setText(savedText);
+        highlighter.apply(editor.getText());
+        updateGutter(editor.getText());
+        editor.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateGutter(s);
+                handler.removeCallbacks(highlightTask);
+                handler.postDelayed(highlightTask, 250);
+            }
+        });
 
         String lower = path.toLowerCase();
-        if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+        if (lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".php")) {
             View run = findViewById(R.id.btnRun);
             run.setVisibility(View.VISIBLE);
             run.setOnClickListener(v -> {
@@ -58,10 +93,31 @@ public class EditorActivity extends AppCompatActivity {
         });
     }
 
+    private void updateGutter(CharSequence text) {
+        int lines = 1;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') lines++;
+        }
+        if (lines == gutterLines) return;
+        gutterLines = lines;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 1; i <= lines; i++) {
+            if (i > 1) sb.append('\n');
+            sb.append(i);
+        }
+        gutter.setText(sb);
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
         if (savedText != null) save();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacksAndMessages(null);
     }
 
     private boolean save() {
