@@ -39,7 +39,11 @@ public class MainActivity extends AppCompatActivity {
             "You are Hex Coder, an AI coding assistant inside an Android app. Be concise. "
                     + "Put code in fenced blocks and start each block with a comment naming "
                     + "the file, for example // index.html. For web pages, write self-contained "
-                    + "HTML, CSS and JavaScript that runs without any build step.";
+                    + "HTML, CSS and JavaScript that runs without any build step. "
+                    + "The user's project files are listed below. When you create or change a file, "
+                    + "output the COMPLETE new content of that file in a fenced code block whose "
+                    + "first line is a comment with the file path. Never output partial files.";
+    private static final int CONTEXT_CHARS = 24000;
 
     private static final String[] SUGGESTIONS = {
             "A todo app in HTML, CSS and JavaScript",
@@ -57,6 +61,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton sendButton;
     private SecureStore store;
     private ProjectStore projects;
+    private TextView projectLabel;
     private AiProvider provider;
     private Reply active;
     private boolean busy;
@@ -69,6 +74,7 @@ public class MainActivity extends AppCompatActivity {
         messages = findViewById(R.id.messages);
         scroll = findViewById(R.id.scroll);
         emptyState = findViewById(R.id.emptyState);
+        projectLabel = findViewById(R.id.projectLabel);
         input = findViewById(R.id.input);
         sendButton = findViewById(R.id.btnSend);
         store = new SecureStore(this);
@@ -87,6 +93,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         buildSuggestions();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        projectLabel.setText("Project: " + projects.current());
     }
 
     private void buildSuggestions() {
@@ -147,7 +159,8 @@ public class MainActivity extends AppCompatActivity {
         active = new Reply(streaming, text);
         setBusy(true);
         provider = info.create();
-        provider.stream(new ArrayList<>(history), SYSTEM_PROMPT, model, key, active);
+        String system = SYSTEM_PROMPT + "\n\n" + projects.snapshot(projects.current(), CONTEXT_CHARS);
+        provider.stream(new ArrayList<>(history), system, model, key, active);
     }
 
     /** Collects one streamed assistant reply. While streaming it shows plain text. */
@@ -210,12 +223,32 @@ public class MainActivity extends AppCompatActivity {
         int index = messages.indexOfChild(streaming);
         if (index < 0) return;
         messages.removeViewAt(index);
+        List<CodeBlocks.Segment> named = new ArrayList<>();
         for (CodeBlocks.Segment seg : CodeBlocks.split(reply)) {
             if (seg.isCode) {
                 messages.addView(newCodeCard(seg), index++, codeParams());
+                if (seg.name != null) named.add(seg);
             } else {
                 messages.addView(newBubble(format(seg.text), false), index++, bubbleParams(false));
             }
+        }
+        if (named.size() > 1) {
+            MaterialButton all = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            all.setAllCaps(false);
+            all.setText("Save all " + named.size() + " files");
+            all.setOnClickListener(v -> {
+                int saved = 0;
+                for (CodeBlocks.Segment s : named) {
+                    if (saveFile(s.name, s.text, false)) saved++;
+                }
+                Toast.makeText(this, "Saved " + saved + " files in " + projects.current(),
+                        Toast.LENGTH_SHORT).show();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            messages.addView(all, index, lp);
         }
         scrollToBottom();
     }
@@ -237,6 +270,15 @@ public class MainActivity extends AppCompatActivity {
         label.setTextColor(getColor(R.color.text_secondary));
         header.addView(label, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (seg.name != null && isRunnable(seg.name)) {
+            header.addView(newAction("Run", v -> {
+                if (saveFile(seg.name, seg.text, true)) {
+                    Intent intent = new Intent(this, PreviewActivity.class);
+                    intent.putExtra(PreviewActivity.EXTRA_PATH, seg.name);
+                    startActivity(intent);
+                }
+            }));
+        }
         header.addView(newAction("Copy", v -> copyCode(seg.text)));
         header.addView(newAction("Save", v -> saveCode(seg)));
         card.addView(header);
@@ -279,25 +321,35 @@ public class MainActivity extends AppCompatActivity {
 
     private void saveCode(CodeBlocks.Segment seg) {
         if (seg.name != null) {
-            saveFile(seg.name, seg.text);
+            saveFile(seg.name, seg.text, true);
         } else {
             Dialogs.prompt(this, "File name", "index.html", guessName(seg.lang),
-                    name -> saveFile(name, seg.text));
+                    name -> saveFile(name, seg.text, true));
         }
     }
 
-    private void saveFile(String name, String code) {
+    private boolean saveFile(String name, String code, boolean announce) {
         if (!ProjectStore.validFileName(name)) {
-            Toast.makeText(this, "Invalid file name", Toast.LENGTH_SHORT).show();
-            return;
+            Toast.makeText(this, "Invalid file name: " + name, Toast.LENGTH_SHORT).show();
+            return false;
         }
         String project = projects.current();
         try {
             projects.write(project, name, code);
-            Toast.makeText(this, "Saved " + name + " in " + project, Toast.LENGTH_SHORT).show();
+            if (announce) {
+                Toast.makeText(this, "Saved " + name + " in " + project,
+                        Toast.LENGTH_SHORT).show();
+            }
+            return true;
         } catch (IOException e) {
             Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return false;
         }
+    }
+
+    private static boolean isRunnable(String name) {
+        String n = name.toLowerCase();
+        return n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".php");
     }
 
     private static String guessName(String lang) {

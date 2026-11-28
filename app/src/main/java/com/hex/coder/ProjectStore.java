@@ -119,6 +119,36 @@ public final class ProjectStore {
         }
     }
 
+    /** Text of the project's files, to give the AI context. Capped to keep requests small. */
+    public String snapshot(String project, int maxChars) {
+        List<String> files = listFiles(project);
+        StringBuilder sb = new StringBuilder();
+        sb.append("Current project: ").append(project).append("\nFiles:\n");
+        if (files.isEmpty()) sb.append("(none yet)\n");
+        for (String f : files) sb.append("- ").append(f).append('\n');
+
+        boolean cut = false;
+        for (String f : files) {
+            String lower = f.toLowerCase();
+            if (!lower.matches(".*\\.(html|htm|css|js|mjs|json|php|py|txt|md|xml|svg)$")) continue;
+            String content;
+            try {
+                if (resolve(project, f).length() > 20000) continue;
+                content = read(project, f);
+            } catch (IOException e) {
+                continue;
+            }
+            String block = "\n=== " + f + " ===\n" + content + "\n";
+            if (sb.length() + block.length() > maxChars) {
+                cut = true;
+                break;
+            }
+            sb.append(block);
+        }
+        if (cut) sb.append("\n(Some files were left out because of size.)\n");
+        return sb.toString();
+    }
+
     /** Directory that holds the project's files. */
     public File projectDir(String project) {
         return new File(root, project);

@@ -18,7 +18,9 @@ downloaded after install (PHP, Node, ...).
    download to `filesDir/runtimes/`, verify sha256, `setExecutable`, run with `ProcessBuilder`,
    preview on `localhost`.
 5. **More runtimes**: Node, Python, and others via the same manifest.
-6. **Agent mode**: AI reads and edits project files itself, with a diff view.
+6. **Project-aware AI** (done, v0.6): the AI sees the project files, answers with full files,
+   and the chat offers Save, Save all and Run. Next: diff view before overwriting, and a real
+   tool-calling agent loop.
 
 ## Notes
 

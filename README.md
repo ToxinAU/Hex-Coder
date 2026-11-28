@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v0.6: the AI sees your project files; Save, Save all and Run buttons on replies.
+
 v0.4: runtime downloader (Settings, Runtimes) and PHP preview support, once a runtime build is
 published in runtimes.json.
 
