@@ -29,7 +29,7 @@ public class FilesActivity extends AppCompatActivity {
         store = new ProjectStore(this);
         projectName = findViewById(R.id.projectName);
         ListView list = findViewById(R.id.fileList);
-        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, files);
+        adapter = new ArrayAdapter<>(this, R.layout.item_file, files);
         list.setAdapter(adapter);
         list.setEmptyView(findViewById(R.id.empty));
 
@@ -45,6 +45,8 @@ public class FilesActivity extends AppCompatActivity {
 
         findViewById(R.id.btnProjects).setOnClickListener(v -> showProjects());
         findViewById(R.id.btnNewFile).setOnClickListener(v -> newFile());
+        findViewById(R.id.btnRun).setOnClickListener(
+                v -> startActivity(new Intent(this, PreviewActivity.class)));
     }
 
     @Override

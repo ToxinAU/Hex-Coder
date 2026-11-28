@@ -16,7 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
-v0.2: AI chat with your own API key, projects and files, editor, save AI code blocks to files. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
+v0.3: AI chat with your own API key, rendered code cards (Copy / Save), projects and files,
+editor, and a live HTML/CSS/JS preview with console. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 
 ## License
 

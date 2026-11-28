@@ -11,7 +11,8 @@ downloaded after install (PHP, Node, ...).
 2. **Code editor + file manager** (done, v0.2): projects and files in app storage, plain
    editor with autosave, "Save" button on code blocks from AI replies. Syntax highlighting
    and line numbers still to do.
-3. **HTML/CSS/JS preview**: WebView serving the project folder.
+3. **HTML/CSS/JS preview** (done, v0.3): local server on 127.0.0.1 serves the project folder
+   to a WebView, with a console panel for JS errors and logs.
 4. **Runtime downloader + PHP**: `runtimes.json` in GitHub Releases (version, URL, sha256),
    download to `filesDir/runtimes/`, verify sha256, `setExecutable`, run with `ProcessBuilder`,
    preview on `localhost`.

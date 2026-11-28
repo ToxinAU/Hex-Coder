@@ -1,6 +1,8 @@
 package com.hex.coder;
 
+import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,6 +40,18 @@ public class EditorActivity extends AppCompatActivity {
             return;
         }
         if (savedInstanceState == null) editor.setText(savedText);
+
+        String lower = path.toLowerCase();
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+            View run = findViewById(R.id.btnRun);
+            run.setVisibility(View.VISIBLE);
+            run.setOnClickListener(v -> {
+                if (!save()) return;
+                Intent intent = new Intent(this, PreviewActivity.class);
+                intent.putExtra(PreviewActivity.EXTRA_PATH, path);
+                startActivity(intent);
+            });
+        }
 
         findViewById(R.id.btnSave).setOnClickListener(v -> {
             if (save()) Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();

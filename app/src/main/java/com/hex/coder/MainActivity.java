@@ -1,10 +1,20 @@
 package com.hex.coder;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -20,22 +30,35 @@ import com.hex.coder.ai.Providers;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String SYSTEM_PROMPT =
             "You are Hex Coder, an AI coding assistant inside an Android app. Be concise. "
                     + "Put code in fenced blocks and start each block with a comment naming "
-                    + "the file, for example // index.html.";
+                    + "the file, for example // index.html. For web pages, write self-contained "
+                    + "HTML, CSS and JavaScript that runs without any build step.";
+
+    private static final String[] SUGGESTIONS = {
+            "A todo app in HTML, CSS and JavaScript",
+            "A landing page for my portfolio",
+            "A calculator with a clean dark theme"
+    };
+
+    private static final Pattern INLINE = Pattern.compile("`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*");
 
     private final List<Message> history = new ArrayList<>();
     private LinearLayout messages;
     private ScrollView scroll;
+    private View emptyState;
     private EditText input;
     private MaterialButton sendButton;
     private SecureStore store;
     private ProjectStore projects;
     private AiProvider provider;
+    private Reply active;
     private boolean busy;
 
     @Override
@@ -45,22 +68,58 @@ public class MainActivity extends AppCompatActivity {
 
         messages = findViewById(R.id.messages);
         scroll = findViewById(R.id.scroll);
+        emptyState = findViewById(R.id.emptyState);
         input = findViewById(R.id.input);
         sendButton = findViewById(R.id.btnSend);
         store = new SecureStore(this);
         projects = new ProjectStore(this);
 
+        findViewById(R.id.btnNew).setOnClickListener(v -> newChat());
         findViewById(R.id.btnFiles).setOnClickListener(
                 v -> startActivity(new Intent(this, FilesActivity.class)));
         findViewById(R.id.btnSettings).setOnClickListener(
                 v -> startActivity(new Intent(this, SettingsActivity.class)));
         sendButton.setOnClickListener(v -> {
             if (busy) {
-                if (provider != null) provider.cancel();
+                stop();
             } else {
                 send();
             }
         });
+        buildSuggestions();
+    }
+
+    private void buildSuggestions() {
+        LinearLayout box = findViewById(R.id.suggestions);
+        for (String suggestion : SUGGESTIONS) {
+            TextView chip = new TextView(this);
+            chip.setText(suggestion);
+            chip.setTextSize(14);
+            chip.setTextColor(getColor(R.color.text));
+            chip.setBackgroundResource(R.drawable.input_bg);
+            chip.setPadding(dp(14), dp(12), dp(14), dp(12));
+            chip.setOnClickListener(v -> {
+                input.setText(suggestion);
+                input.setSelection(suggestion.length());
+                input.requestFocus();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            box.addView(chip, lp);
+        }
+    }
+
+    private void newChat() {
+        stop();
+        history.clear();
+        messages.removeAllViews();
+        emptyState.setVisibility(View.VISIBLE);
+    }
+
+    private void stop() {
+        if (provider != null) provider.cancel();
+        if (active != null) active.finish(null);
     }
 
     private void send() {
@@ -77,17 +136,21 @@ public class MainActivity extends AppCompatActivity {
         Providers.Info info = Providers.get(providerId);
         String model = store.getModel(providerId, info.defaultModel);
 
+        emptyState.setVisibility(View.GONE);
         input.setText("");
         history.add(new Message("user", text));
-        addBubble(text, true);
-        Reply reply = new Reply(addBubble("…", false), text);
-        setBusy(true);
+        messages.addView(newBubble(text, true), bubbleParams(true));
+        TextView streaming = newBubble("…", false);
+        messages.addView(streaming, bubbleParams(false));
+        scrollToBottom();
 
+        active = new Reply(streaming, text);
+        setBusy(true);
         provider = info.create();
-        provider.stream(new ArrayList<>(history), SYSTEM_PROMPT, model, key, reply);
+        provider.stream(new ArrayList<>(history), SYSTEM_PROMPT, model, key, active);
     }
 
-    /** Collects one streamed assistant reply and updates its bubble. */
+    /** Collects one streamed assistant reply. While streaming it shows plain text. */
     private final class Reply implements AiProvider.StreamCallback {
         private final TextView view;
         private final String prompt;
@@ -117,62 +180,113 @@ public class MainActivity extends AppCompatActivity {
             finish(message);
         }
 
-        private void finish(String error) {
+        void finish(String error) {
             if (finished) return;
             finished = true;
+            if (active == this) active = null;
             if (buffer.length() > 0) {
                 history.add(new Message("assistant", buffer.toString()));
                 if (error != null) {
                     view.append("\n\n[" + error + "]");
                 } else {
-                    addCodeActions(buffer.toString());
+                    renderReply(view, buffer.toString());
                 }
-            } else if (error != null) {
-                // Nothing was produced: drop the question so the user can retry it.
-                history.remove(history.size() - 1);
-                view.setText("Error: " + error);
-                input.setText(prompt);
             } else {
+                // Nothing was produced: drop the question so it can be retried.
                 history.remove(history.size() - 1);
-                view.setText("(no reply)");
+                if (error != null) {
+                    view.setText("Error: " + error);
+                    input.setText(prompt);
+                } else {
+                    view.setText("(no reply)");
+                }
             }
             setBusy(false);
         }
     }
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (provider != null) provider.cancel();
-    }
-
-    /** Adds a "Save" button under the reply for every code block it contains. */
-    private void addCodeActions(String reply) {
-        for (CodeBlocks.Block block : CodeBlocks.parse(reply)) {
-            MaterialButton button = new MaterialButton(this, null,
-                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            button.setAllCaps(false);
-            button.setTextSize(13);
-            button.setText(block.name != null ? "Save " + block.name : "Save code as…");
-            button.setOnClickListener(v -> {
-                if (block.name != null) {
-                    saveBlock(block.name, block.code);
-                } else {
-                    Dialogs.prompt(this, "File name", "index.html", "",
-                            name -> saveBlock(name, block.code));
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.gravity = Gravity.START;
-            lp.topMargin = dp(6);
-            messages.addView(button, lp);
+    /** Replaces the streaming bubble with formatted prose bubbles and code cards. */
+    private void renderReply(TextView streaming, String reply) {
+        int index = messages.indexOfChild(streaming);
+        if (index < 0) return;
+        messages.removeViewAt(index);
+        for (CodeBlocks.Segment seg : CodeBlocks.split(reply)) {
+            if (seg.isCode) {
+                messages.addView(newCodeCard(seg), index++, codeParams());
+            } else {
+                messages.addView(newBubble(format(seg.text), false), index++, bubbleParams(false));
+            }
         }
         scrollToBottom();
     }
 
-    private void saveBlock(String name, String code) {
+    private View newCodeCard(CodeBlocks.Segment seg) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.code_card);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(2), dp(4), 0);
+
+        TextView label = new TextView(this);
+        label.setText(seg.name != null ? seg.name : (seg.lang.isEmpty() ? "code" : seg.lang));
+        label.setTextSize(12);
+        label.setTypeface(Typeface.MONOSPACE);
+        label.setTextColor(getColor(R.color.text_secondary));
+        header.addView(label, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(newAction("Copy", v -> copyCode(seg.text)));
+        header.addView(newAction("Save", v -> saveCode(seg)));
+        card.addView(header);
+
+        TextView code = new TextView(this);
+        code.setText(seg.text.replaceAll("\\s+$", ""));
+        code.setTypeface(Typeface.MONOSPACE);
+        code.setTextSize(13);
+        code.setTextColor(getColor(R.color.text));
+        code.setTextIsSelectable(true);
+        code.setPadding(dp(12), dp(4), dp(12), dp(12));
+        HorizontalScrollView sideScroll = new HorizontalScrollView(this);
+        sideScroll.setHorizontalScrollBarEnabled(false);
+        sideScroll.addView(code);
+        card.addView(sideScroll);
+        return card;
+    }
+
+    private TextView newAction(String label, View.OnClickListener listener) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(13);
+        tv.setTextColor(getColor(R.color.accent));
+        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
+        TypedValue out = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true)) {
+            tv.setBackgroundResource(out.resourceId);
+        }
+        tv.setOnClickListener(listener);
+        return tv;
+    }
+
+    private void copyCode(String code) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("code", code));
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void saveCode(CodeBlocks.Segment seg) {
+        if (seg.name != null) {
+            saveFile(seg.name, seg.text);
+        } else {
+            Dialogs.prompt(this, "File name", "index.html", guessName(seg.lang),
+                    name -> saveFile(name, seg.text));
+        }
+    }
+
+    private void saveFile(String name, String code) {
         if (!ProjectStore.validFileName(name)) {
             Toast.makeText(this, "Invalid file name", Toast.LENGTH_SHORT).show();
             return;
@@ -186,28 +300,89 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static String guessName(String lang) {
+        switch (lang.toLowerCase()) {
+            case "html":
+                return "index.html";
+            case "css":
+                return "style.css";
+            case "js":
+            case "javascript":
+                return "script.js";
+            case "php":
+                return "index.php";
+            case "py":
+            case "python":
+                return "main.py";
+            case "json":
+                return "data.json";
+            default:
+                return "";
+        }
+    }
+
+    /** Minimal markdown: `inline code` and **bold**. */
+    private CharSequence format(String text) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        Matcher m = INLINE.matcher(text);
+        int last = 0;
+        while (m.find()) {
+            sb.append(text, last, m.start());
+            int start = sb.length();
+            if (m.group(1) != null) {
+                sb.append(m.group(1));
+                sb.setSpan(new TypefaceSpan("monospace"), start, sb.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new BackgroundColorSpan(getColor(R.color.divider)), start, sb.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                sb.append(m.group(2));
+                sb.setSpan(new StyleSpan(Typeface.BOLD), start, sb.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            last = m.end();
+        }
+        sb.append(text, last, text.length());
+        return sb;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (provider != null) provider.cancel();
+    }
+
     private void setBusy(boolean value) {
         busy = value;
         sendButton.setText(value ? "Stop" : "Send");
     }
 
-    private TextView addBubble(String text, boolean user) {
+    private TextView newBubble(CharSequence text, boolean user) {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(15);
+        tv.setLineSpacing(0, 1.1f);
         tv.setTextIsSelectable(true);
         tv.setTextColor(getColor(user ? R.color.bubble_user_text : R.color.text));
         tv.setBackgroundResource(user ? R.drawable.bubble_user : R.drawable.bubble_ai);
-        int pad = dp(12);
-        tv.setPadding(pad, pad, pad, pad);
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
         tv.setMaxWidth(dp(560));
+        return tv;
+    }
+
+    private LinearLayout.LayoutParams bubbleParams(boolean user) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.gravity = user ? Gravity.END : Gravity.START;
         lp.topMargin = dp(8);
-        messages.addView(tv, lp);
-        scrollToBottom();
-        return tv;
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams codeParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        return lp;
     }
 
     private void scrollToBottom() {

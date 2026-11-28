@@ -119,6 +119,11 @@ public final class ProjectStore {
         }
     }
 
+    /** Directory that holds the project's files. */
+    public File projectDir(String project) {
+        return new File(root, project);
+    }
+
     public boolean exists(String project, String path) {
         try {
             return resolve(project, path).isFile();

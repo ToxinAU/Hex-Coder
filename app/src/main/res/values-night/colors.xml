@@ -8,4 +8,5 @@
     <color name="bubble_user_text">#FFFFFF</color>
     <color name="bubble_ai">#1F1F24</color>
     <color name="divider">#2A2A30</color>
+    <color name="code_bg">#141417</color>
 </resources>

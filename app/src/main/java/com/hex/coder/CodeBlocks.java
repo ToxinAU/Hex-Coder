@@ -5,32 +5,43 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Extracts fenced code blocks from an AI reply and detects the file name from the first line. */
+/** Splits an AI reply into prose and fenced code segments. */
 public final class CodeBlocks {
 
-    public static final class Block {
-        /** File name found in a first-line comment such as "// index.html", or null. */
+    public static final class Segment {
+        public final boolean isCode;
+        /** Prose text, or the code itself. */
+        public final String text;
+        /** File name from a first-line comment such as "// index.html", or null. Code only. */
         public final String name;
-        public final String code;
+        /** Language tag after the opening fence, may be empty. Code only. */
+        public final String lang;
 
-        Block(String name, String code) {
+        Segment(boolean isCode, String text, String name, String lang) {
+            this.isCode = isCode;
+            this.text = text;
             this.name = name;
-            this.code = code;
+            this.lang = lang;
         }
     }
 
-    private static final Pattern FENCE = Pattern.compile("```[^\\n]*\\n(.*?)```", Pattern.DOTALL);
+    private static final Pattern FENCE = Pattern.compile("```([^\\n]*)\\n(.*?)```", Pattern.DOTALL);
     private static final Pattern NAME_LINE = Pattern.compile(
             "^\\s*(?://|#|<!--|/\\*|--)\\s*([A-Za-z0-9._/-]+\\.[A-Za-z0-9]+)\\s*(?:-->|\\*/)?\\s*$");
 
     private CodeBlocks() {
     }
 
-    public static List<Block> parse(String reply) {
-        List<Block> blocks = new ArrayList<>();
+    public static List<Segment> split(String reply) {
+        List<Segment> out = new ArrayList<>();
         Matcher m = FENCE.matcher(reply);
+        int last = 0;
         while (m.find()) {
-            String body = m.group(1);
+            addProse(out, reply.substring(last, m.start()));
+            last = m.end();
+
+            String lang = m.group(1).trim();
+            String body = m.group(2);
             String name = null;
             int nl = body.indexOf('\n');
             String first = nl < 0 ? body : body.substring(0, nl);
@@ -39,8 +50,14 @@ public final class CodeBlocks {
                 name = nm.group(1);
                 body = nl < 0 ? "" : body.substring(nl + 1);
             }
-            if (!body.trim().isEmpty()) blocks.add(new Block(name, body));
+            if (!body.trim().isEmpty()) out.add(new Segment(true, body, name, lang));
         }
-        return blocks;
+        addProse(out, reply.substring(last));
+        return out;
+    }
+
+    private static void addProse(List<Segment> out, String text) {
+        String t = text.trim();
+        if (!t.isEmpty()) out.add(new Segment(false, t, null, ""));
     }
 }
