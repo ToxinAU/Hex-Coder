@@ -1,0 +1,11 @@
+<resources>
+    <color name="bg">#F7F7F8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text">#111114</color>
+    <color name="text_secondary">#6B6B72</color>
+    <color name="accent">#4F46E5</color>
+    <color name="bubble_user">#4F46E5</color>
+    <color name="bubble_user_text">#FFFFFF</color>
+    <color name="bubble_ai">#EDEDF0</color>
+    <color name="divider">#E3E3E8</color>
+</resources>

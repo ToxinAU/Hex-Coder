@@ -8,3 +8,16 @@ Project and file manager
 Multiple AI providers, switch anytime
 100% free and open source
 Privacy: Hex Coder talks directly to the AI provider you choose. No account, no tracking.
+
+## Build
+
+Open the project in Android Studio and run, or add `docs/build.yml.example` as `.github/workflows/build.yml` and GitHub Actions will build a debug APK
+(Actions tab, latest run, artifact `HexCoder-debug-apk`).
+
+## Status
+
+v0.1: AI chat with your own API key. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
