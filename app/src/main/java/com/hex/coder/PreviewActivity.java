@@ -17,7 +17,11 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Runs the current project in a WebView, served locally (static server, or PHP if installed). */
 public class PreviewActivity extends AppCompatActivity {
@@ -26,7 +30,7 @@ public class PreviewActivity extends AppCompatActivity {
 
     private WebView web;
     private LocalServer staticServer;
-    private PhpServer phpServer;
+    private RuntimeProcess runtimeProcess;
     private TextView console;
     private ScrollView consolePanel;
     private TextView btnConsole;
@@ -84,13 +88,28 @@ public class PreviewActivity extends AppCompatActivity {
         }
         RuntimeManager runtimes = new RuntimeManager(this);
         File php = runtimes.executable("php");
+        File node = runtimes.executable("node");
+        File docRoot = store.projectDir(project);
 
-        if (hasPhp && php != null) {
-            startPhp(php, runtimes.home("php"), store.projectDir(project), path);
+        if (isNodeEntry(path)) {
+            if (node == null) {
+                needRuntime("Node.js");
+                return;
+            }
+            String script = path;
+            startRuntime(runtimes.home("node"), docRoot,
+                    port -> Arrays.asList(node.getAbsolutePath(), script),
+                    new HashMap<>(), "");
+        } else if (hasPhp && php != null) {
+            Map<String, String> env = new HashMap<>();
+            env.put("PHPRC", runtimes.home("php").getAbsolutePath());
+            String target = path;
+            startRuntime(runtimes.home("php"), docRoot,
+                    port -> Arrays.asList(php.getAbsolutePath(), "-S", "127.0.0.1:" + port,
+                            "-t", docRoot.getAbsolutePath()),
+                    env, target);
         } else if (path.toLowerCase().endsWith(".php")) {
-            Toast.makeText(this, "Install the PHP runtime first", Toast.LENGTH_LONG).show();
-            startActivity(new Intent(this, RuntimesActivity.class));
-            finish();
+            needRuntime("PHP");
         } else {
             staticServer = new LocalServer(store.projectDir(project));
             try {
@@ -102,12 +121,24 @@ public class PreviewActivity extends AppCompatActivity {
         }
     }
 
-    private void startPhp(File php, File home, File docRoot, String path) {
-        phpServer = new PhpServer();
-        appendLog("Starting PHP server…", false);
+    private static boolean isNodeEntry(String path) {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        return name.equals("server.js") || name.equals("app.js") || name.equals("index.js");
+    }
+
+    private void needRuntime(String name) {
+        Toast.makeText(this, "Install the " + name + " runtime first", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(this, RuntimesActivity.class));
+        finish();
+    }
+
+    private void startRuntime(File home, File docRoot, RuntimeProcess.CommandBuilder command,
+                              Map<String, String> env, String path) {
+        runtimeProcess = new RuntimeProcess();
+        appendLog("Starting server…", false);
         new Thread(() -> {
             try {
-                int port = phpServer.start(php, home, docRoot,
+                int port = runtimeProcess.start(home, docRoot, command, env,
                         line -> runOnUiThread(() -> appendLog(line, false)));
                 runOnUiThread(() -> {
                     if (!destroyed) load(port, path);
@@ -132,6 +163,9 @@ public class PreviewActivity extends AppCompatActivity {
         for (String f : files) {
             String n = f.toLowerCase();
             if (n.endsWith(".html") || n.endsWith(".htm")) return f;
+        }
+        for (String name : new String[]{"server.js", "app.js", "index.js"}) {
+            if (files.contains(name)) return name;
         }
         return null;
     }
@@ -170,6 +204,6 @@ public class PreviewActivity extends AppCompatActivity {
         destroyed = true;
         if (web != null) web.destroy();
         if (staticServer != null) staticServer.stop();
-        if (phpServer != null) phpServer.stop();
+        if (runtimeProcess != null) runtimeProcess.stop();
     }
 }

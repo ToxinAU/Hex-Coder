@@ -44,20 +44,28 @@ How a runtime is used:
 - **PHP**: `php -S 127.0.0.1:<port> -t <project folder>`; the preview opens the page in the
   WebView and shows PHP's output in the console panel.
 
-## Building the PHP runtime automatically
+## Building runtimes automatically (PHP and Node.js)
 
-`tools/build_php_runtime.py` downloads Termux's aarch64 `php` package and the libraries it
-needs, bundles them as `php-arm64.zip` (`bin/php`, `lib/*.so`, `php.ini`) and writes the
-sha256 into `runtimes.json`. Termux binaries search `/data/data/com.termux/...` for libraries,
+`tools/build_runtime.py` downloads Termux's aarch64 package (`php`, `nodejs`) and the libraries it
+needs, bundles them as `<id>-arm64.zip` (`bin/...`, `lib/*.so`, plus `php.ini` for PHP) and adds
+the sha256 to `runtimes.json`. Termux binaries search `/data/data/com.termux/...` for libraries,
 but Android's linker also honours `LD_LIBRARY_PATH`, which the app sets to the runtime's
 `lib/` folder.
 
-Run it from GitHub: Actions, "Build PHP runtime", Run workflow. It uploads the zip to the
-`runtimes` release and commits the updated `runtimes.json`. The workflow is also kept as
-`docs/build-php-runtime.yml.example`.
+Run it from GitHub: Actions, "Build runtimes", Run workflow. It uploads the zips to the
+`runtimes` release and commits the updated `runtimes.json`. The workflow lives in
+`docs/build-runtimes.yml.example`; copy it to `.github/workflows/build-runtimes.yml`.
 
 Status: written but not yet run. If it fails, the Actions log shows which package or library
 was missing.
 
 Licenses: PHP and the bundled libraries keep their own licenses (PHP License, OpenSSL,
 zlib, ...). Keep their notices if you redistribute the zip.
+
+## How projects use runtimes
+
+- **PHP**: if the project has `.php` files and PHP is installed, `php -S` serves the folder.
+- **Node.js**: `server.js`, `app.js` or `index.js` (when there is no HTML/PHP entry, or when
+  you tap Run on that file) is started with `node <file>`. The app sets `PORT` and `HOST`
+  (127.0.0.1), so write `app.listen(process.env.PORT)`. No `npm install` yet, so use only
+  Node's built-in modules for now.

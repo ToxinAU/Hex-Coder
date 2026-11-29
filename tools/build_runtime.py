@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Builds the PHP runtime zip for Hex Coder from Termux's aarch64 packages.
+"""Builds a runtime zip (PHP, Node.js, ...) for Hex Coder from Termux's aarch64 packages.
+
+Usage:
+  build_runtime.py                      PHP (default)
+  build_runtime.py --package nodejs --id node --name Node.js --entry bin/node
 
 Termux binaries look for libraries in /data/data/com.termux/..., but Android's linker also
 honours LD_LIBRARY_PATH, which the app sets to <runtime>/lib. So we only need to bundle
 php and the shared libraries it needs (resolved from the DT_NEEDED entries).
 
 Output:
-  dist/php-arm64.zip   bin/php, lib/*.so*, php.ini
-  runtimes.json        updated manifest with the sha256 of the zip
+  dist/<id>-arm64.zip  bin/..., lib/*.so*, php.ini (PHP only)
+  runtimes.json        manifest, this runtime's entry is added or replaced
 
 Needs: python3, dpkg-deb and readelf (both present on ubuntu runners).
 """
+import argparse
 import hashlib
 import json
 import os
@@ -25,7 +30,7 @@ import zipfile
 REPO = "https://packages.termux.dev/apt/termux-main"
 ARCH = "aarch64"
 ABI = "arm64-v8a"
-RELEASE_URL = "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/php-arm64.zip"
+RELEASE_BASE = "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/"
 PREFIX = "data/data/com.termux/files/usr"
 
 PHP_INI = """display_errors=1
@@ -84,9 +89,17 @@ def needed_libs(path):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--package", default="php", help="Termux package name")
+    ap.add_argument("--id", default="php", help="runtime id used by the app")
+    ap.add_argument("--name", default="PHP", help="display name")
+    ap.add_argument("--entry", default="bin/php", help="executable inside the zip")
+    args = ap.parse_args()
+    exe_name = os.path.basename(args.entry)
+
     work = tempfile.mkdtemp()
     index = parse_index(fetch(f"{REPO}/dists/stable/main/binary-{ARCH}/Packages").decode())
-    names = resolve(index, "php")
+    names = resolve(index, args.package)
     print("packages:", ", ".join(names))
 
     extracted = os.path.join(work, "root")
@@ -98,9 +111,9 @@ def main():
         subprocess.run(["dpkg-deb", "-x", deb, extracted], check=True)
 
     usr = os.path.join(extracted, PREFIX)
-    php = os.path.join(usr, "bin", "php")
+    php = os.path.join(usr, "bin", exe_name)
     if not os.path.isfile(php):
-        sys.exit("php binary not found in the Termux package")
+        sys.exit(exe_name + " binary not found in the Termux package")
 
     # Walk the library closure starting from php.
     libdir = os.path.join(usr, "lib")
@@ -117,29 +130,32 @@ def main():
     print("bundled libraries:", len(chosen))
 
     os.makedirs("dist", exist_ok=True)
-    zip_path = os.path.join("dist", "php-arm64.zip")
+    zip_name = f"{args.id}-arm64.zip"
+    zip_path = os.path.join("dist", zip_name)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(php, "bin/php")
+        z.write(php, args.entry)
         for lib, real in sorted(chosen.items()):
             z.write(real, "lib/" + lib)
-        z.writestr("php.ini", PHP_INI)
+        if args.id == "php":
+            z.writestr("php.ini", PHP_INI)
 
     digest = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
-    version = index["php"]["Version"].split("-")[0]
-    manifest = {
-        "runtimes": [
-            {
-                "id": "php",
-                "name": "PHP",
-                "version": version,
-                "abis": {ABI: {"url": RELEASE_URL, "sha256": digest, "entry": "bin/php"}},
-            }
-        ]
-    }
+    version = index[args.package]["Version"].split("-")[0]
+    try:
+        manifest = json.load(open("runtimes.json"))
+    except (OSError, ValueError):
+        manifest = {"runtimes": []}
+    manifest["runtimes"] = [r for r in manifest.get("runtimes", []) if r.get("id") != args.id]
+    manifest["runtimes"].append({
+        "id": args.id,
+        "name": args.name,
+        "version": version,
+        "abis": {ABI: {"url": RELEASE_BASE + zip_name, "sha256": digest, "entry": args.entry}},
+    })
     with open("runtimes.json", "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
-    print("php", version, "sha256", digest)
+    print(args.id, version, "sha256", digest)
     shutil.rmtree(work, ignore_errors=True)
 
 

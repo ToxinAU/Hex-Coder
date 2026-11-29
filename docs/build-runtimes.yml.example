@@ -1,4 +1,4 @@
-name: Build PHP runtime
+name: Build runtimes
 
 on:
   workflow_dispatch:
@@ -7,23 +7,25 @@ permissions:
   contents: write
 
 jobs:
-  php:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build PHP runtime zip
-        run: python3 tools/build_php_runtime.py
-      - name: Publish zip to the "runtimes" release
+      - name: Build PHP
+        run: python3 tools/build_runtime.py
+      - name: Build Node.js
+        run: python3 tools/build_runtime.py --package nodejs --id node --name Node.js --entry bin/node
+      - name: Publish zips to the "runtimes" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view runtimes >/dev/null 2>&1 || \
             gh release create runtimes --title "Runtimes" --notes "Language runtimes downloaded by the app"
-          gh release upload runtimes dist/php-arm64.zip --clobber
+          gh release upload runtimes dist/*.zip --clobber
       - name: Commit the updated manifest
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add runtimes.json
-          git commit -m "Update PHP runtime manifest" || exit 0
+          git commit -m "Update runtime manifest" || exit 0
           git push

@@ -77,7 +77,9 @@ public class EditorActivity extends AppCompatActivity {
         });
 
         String lower = path.toLowerCase();
-        if (lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".php")) {
+        String leaf = lower.substring(lower.lastIndexOf('/') + 1);
+        if (lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".php")
+                || leaf.equals("server.js") || leaf.equals("app.js") || leaf.equals("index.js")) {
             View run = findViewById(R.id.btnRun);
             run.setVisibility(View.VISIBLE);
             run.setOnClickListener(v -> {

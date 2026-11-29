@@ -46,3 +46,8 @@ or deletes them. The header now has New, Files and More (History, Settings, Runt
 
 Saving an AI-written file that already exists shows a colour diff (added and removed lines
 with a little context) and asks before overwriting. Works for Save, Save all and Run.
+
+## Node.js and polish (v1.0)
+
+App icon, clearer API error messages, and Node.js as a second runtime (built from Termux
+packages like PHP). Next ideas: npm support, Python runtime, auto-apply mode.

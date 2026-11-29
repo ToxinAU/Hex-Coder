@@ -8,30 +8,38 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Runs PHP's built-in web server (php -S) on 127.0.0.1 for a project folder. */
-public final class PhpServer {
+/** Starts a runtime (PHP, Node, ...) as a local web server on 127.0.0.1 and waits for it. */
+public final class RuntimeProcess {
+
+    public interface CommandBuilder {
+        /** Full command line (executable first) for the chosen port. */
+        List<String> build(int port);
+    }
 
     private Process process;
 
-    /** Starts the server and returns its port. Blocks until it accepts connections. */
-    public int start(File php, File phpHome, File docRoot, Consumer<String> log) throws IOException {
+    /** Returns the port once the server accepts connections. Blocks, so call off the UI thread. */
+    public int start(File home, File workDir, CommandBuilder command, Map<String, String> extraEnv,
+                     Consumer<String> log) throws IOException {
         int port;
         try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             port = probe.getLocalPort();
         }
 
-        ProcessBuilder pb = new ProcessBuilder(
-                php.getAbsolutePath(), "-S", "127.0.0.1:" + port, "-t", docRoot.getAbsolutePath());
-        pb.directory(docRoot);
+        ProcessBuilder pb = new ProcessBuilder(command.build(port));
+        pb.directory(workDir);
         pb.redirectErrorStream(true);
         Map<String, String> env = pb.environment();
-        String libs = new File(phpHome, "lib").getAbsolutePath();
+        String libs = new File(home, "lib").getAbsolutePath();
         String old = env.get("LD_LIBRARY_PATH");
         env.put("LD_LIBRARY_PATH", old == null || old.isEmpty() ? libs : libs + ":" + old);
-        env.put("PHPRC", phpHome.getAbsolutePath());
+        env.putAll(extraEnv);
+        env.put("PORT", String.valueOf(port));
+        env.put("HOST", "127.0.0.1");
         process = pb.start();
 
         Process p = process;
@@ -42,12 +50,13 @@ public final class PhpServer {
             } catch (IOException ignored) {
                 // process ended
             }
-        }, "hexcoder-php-log");
+        }, "hexcoder-runtime-log");
         reader.setDaemon(true);
         reader.start();
 
-        long deadline = System.currentTimeMillis() + 6000;
+        long deadline = System.currentTimeMillis() + 8000;
         while (System.currentTimeMillis() < deadline) {
+            if (!p.isAlive()) break;
             try (Socket s = new Socket()) {
                 s.connect(new InetSocketAddress("127.0.0.1", port), 200);
                 return port;
@@ -61,7 +70,7 @@ public final class PhpServer {
             }
         }
         stop();
-        throw new IOException("PHP did not start");
+        throw new IOException("The server did not start. Check the console for details.");
     }
 
     public void stop() {

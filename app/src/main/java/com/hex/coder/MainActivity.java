@@ -358,7 +358,7 @@ public class MainActivity extends AppCompatActivity {
                 // Nothing was produced: drop the question so it can be retried.
                 history.remove(history.size() - 1);
                 if (error != null) {
-                    view.setText("Error: " + error);
+                    view.setText(friendlyError(error));
                     if (!prompt.isEmpty()) input.setText(prompt);
                 } else {
                     view.setText("(no reply)");
@@ -583,7 +583,22 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean isRunnable(String name) {
         String n = name.toLowerCase();
-        return n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".php");
+        String leaf = n.substring(n.lastIndexOf('/') + 1);
+        return n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".php")
+                || leaf.equals("server.js") || leaf.equals("app.js") || leaf.equals("index.js");
+    }
+
+    private static String friendlyError(String error) {
+        if (error.startsWith("HTTP 401") || error.startsWith("HTTP 403")) {
+            return "The API key was rejected. Check it in More, Settings.\n\n" + error;
+        }
+        if (error.startsWith("HTTP 404")) {
+            return "Model or endpoint not found. Check the model name in More, Settings.\n\n" + error;
+        }
+        if (error.startsWith("HTTP 429")) {
+            return "Rate limit or quota reached. Wait a moment or check your plan.\n\n" + error;
+        }
+        return "Error: " + error;
     }
 
     private static String guessName(String lang) {
