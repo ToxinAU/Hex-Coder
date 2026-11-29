@@ -37,6 +37,17 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Editing, files and projects (v1.4)
+
+- Editor: symbol bar above the keyboard (Tab, brackets, quotes, Undo, Redo), auto-indent,
+  find and replace.
+- Files: file size and folder shown per row, long-press for Rename or move, Duplicate, Delete,
+  Copy path. Projects menu: export a project as zip (share sheet), import a zip as a new
+  project, delete a project.
+- New projects can start from a template (HTML, PHP, Node.js, Python).
+- Chat: Regenerate last reply, model name under the title, "Add your API key" button on the
+  empty screen when no key is set.
+
 ## Preview server and background work (v1.3)
 
 - The preview shows its address (copy, open in the phone's browser, stop). The server keeps

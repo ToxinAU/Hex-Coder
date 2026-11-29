@@ -43,6 +43,12 @@
             style="@style/IconButton"
             android:contentDescription="New file"
             android:src="@drawable/ic_add" />
+
+        <ImageButton
+            android:id="@+id/btnFilesMore"
+            style="@style/IconButton"
+            android:contentDescription="More"
+            android:src="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <View

@@ -106,6 +106,14 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAddKey"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Add your API key"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/suggestions"
                 android:layout_width="wrap_content"

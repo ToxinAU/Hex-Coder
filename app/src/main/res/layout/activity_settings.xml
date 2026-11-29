@@ -54,9 +54,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="0dp"
-                android:text="Provider"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:text="AI PROVIDER"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <Spinner
                 android:id="@+id/spProvider"
@@ -115,9 +116,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
-                android:text="Preview server port"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:text="PREVIEW SERVER PORT"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/etPort"

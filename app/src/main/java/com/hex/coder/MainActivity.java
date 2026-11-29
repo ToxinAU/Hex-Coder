@@ -102,6 +102,7 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences uiPrefs;
     private boolean agent;
     private TextView btnAgent;
+    private View keyButton;
     private TextView agentHint;
     private String chatId;
 
@@ -127,17 +128,23 @@ public class MainActivity extends AppCompatActivity {
         projects = new ProjectStore(this);
         chats = new ChatStore(this);
         setupAgentChip();
+        keyButton = findViewById(R.id.btnAddKey);
+        keyButton.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
 
         findViewById(R.id.btnNew).setOnClickListener(v -> newChat());
         findViewById(R.id.btnFiles).setOnClickListener(
                 v -> startActivity(new Intent(this, FilesActivity.class)));
         findViewById(R.id.btnMore).setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(this, v);
-            menu.getMenu().add(0, 1, 0, "History");
-            menu.getMenu().add(0, 2, 1, "Settings");
-            menu.getMenu().add(0, 3, 2, "Runtimes");
+            menu.getMenu().add(0, 4, 0, "Regenerate last reply");
+            menu.getMenu().add(0, 1, 1, "History");
+            menu.getMenu().add(0, 2, 2, "Settings");
+            menu.getMenu().add(0, 3, 3, "Runtimes");
             menu.setOnMenuItemClickListener(item -> {
                 switch (item.getItemId()) {
+                    case 4:
+                        regenerate();
+                        break;
                     case 1:
                         historyLauncher.launch(new Intent(this, HistoryActivity.class));
                         break;
@@ -165,7 +172,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        projectLabel.setText("Project: " + projects.current());
+        String providerId = store.getProvider();
+        Providers.Info info = Providers.get(providerId, store.customProviders());
+        projectLabel.setText(projects.current() + "  \u00b7  "
+                + store.getModel(providerId, info.defaultModel));
+        keyButton.setVisibility(store.getKey(providerId).isEmpty() && !info.custom
+                ? View.VISIBLE : View.GONE);
         updateAgentChip();
     }
 
@@ -318,6 +330,12 @@ public class MainActivity extends AppCompatActivity {
         }
         history.clear();
         history.addAll(loaded);
+        renderHistory();
+        chatId = id;
+    }
+
+    /** Rebuilds the chat screen from the history. */
+    private void renderHistory() {
         messages.removeAllViews();
         emptyState.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
         for (Message m : history) {
@@ -335,8 +353,30 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }
-        chatId = id;
         scrollToBottom();
+    }
+
+    /** Drops the last AI reply and asks again. */
+    private void regenerate() {
+        if (busy) return;
+        int lastUser = -1;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Message m = history.get(i);
+            if (m.role.equals("user") && !isInternal(m.content)) {
+                lastUser = i;
+                break;
+            }
+        }
+        if (lastUser < 0) {
+            Toast.makeText(this, "Nothing to regenerate yet", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        while (history.size() > lastUser + 1) history.remove(history.size() - 1);
+        lastUserPrompt = history.get(lastUser).content;
+        autoReads = 0;
+        resumes = 0;
+        renderHistory();
+        startStream(lastUserPrompt);
     }
 
     /** Sends the current history to the AI and streams the reply into a new bubble. */

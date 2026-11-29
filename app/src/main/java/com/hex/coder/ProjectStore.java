@@ -12,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -198,6 +199,68 @@ public final class ProjectStore {
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    /** The file for a project path, checked to stay inside the project. */
+    public File file(String project, String path) throws IOException {
+        return resolve(project, path);
+    }
+
+    public OutputStream openWrite(String project, String path) throws IOException {
+        File file = resolve(project, path);
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Cannot create folder");
+        }
+        return new FileOutputStream(file);
+    }
+
+    public long size(String project, String path) {
+        try {
+            return resolve(project, path).length();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    /** Moves a file inside the project. Returns false if the target already exists. */
+    public boolean rename(String project, String from, String to) throws IOException {
+        File source = resolve(project, from);
+        File target = resolve(project, to);
+        if (target.exists()) return false;
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Cannot create folder");
+        }
+        if (source.renameTo(target)) return true;
+        copy(project, from, to);
+        return source.delete();
+    }
+
+    /** Copies a file inside the project (works for binary files too). */
+    public void copy(String project, String from, String to) throws IOException {
+        File source = resolve(project, from);
+        try (InputStream in = new FileInputStream(source); OutputStream out = openWrite(project, to)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        }
+    }
+
+    /** Deletes an app-private project and its files. Not possible for device folders. */
+    public boolean deleteProject(String name) {
+        if (isExternal(name) || listProjects().size() <= 1) return false;
+        deleteRecursively(new File(root, name));
+        if (name.equals(prefs.getString("project", null))) prefs.edit().remove("project").apply();
+        return true;
+    }
+
+    private static void deleteRecursively(File file) {
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File c : children) deleteRecursively(c);
+        }
+        file.delete();
     }
 
     public boolean exists(String project, String path) {

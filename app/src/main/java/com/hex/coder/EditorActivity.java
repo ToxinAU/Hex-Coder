@@ -3,13 +3,19 @@ package com.hex.coder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.Typeface;
 import android.text.Editable;
+import android.text.Selection;
 import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.IOException;
@@ -27,6 +33,8 @@ public class EditorActivity extends AppCompatActivity {
     private SyntaxHighlighter highlighter;
     private String savedText;
     private int gutterLines = -1;
+    private int indentAt = -1;
+    private boolean applyingIndent;
 
     private final Runnable highlightTask = () -> highlighter.apply(editor.getText());
 
@@ -66,10 +74,13 @@ public class EditorActivity extends AppCompatActivity {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                indentAt = (!applyingIndent && before == 0 && count == 1 && s.charAt(start) == '\n')
+                        ? start : -1;
             }
 
             @Override
             public void afterTextChanged(Editable s) {
+                autoIndent(s);
                 updateGutter(s);
                 handler.removeCallbacks(highlightTask);
                 handler.postDelayed(highlightTask, 250);
@@ -86,9 +97,147 @@ public class EditorActivity extends AppCompatActivity {
             });
         }
 
+        buildSymbolBar();
+        findViewById(R.id.btnFind).setOnClickListener(v -> showFind());
         findViewById(R.id.btnSave).setOnClickListener(v -> {
             if (save()) Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         });
+    }
+
+    /** After Enter, keeps the previous line's indentation (and adds two spaces after { ( [ :). */
+    private void autoIndent(Editable s) {
+        if (indentAt < 0 || applyingIndent) return;
+        int newline = indentAt;
+        indentAt = -1;
+        applyingIndent = true;
+        try {
+            String text = s.toString();
+            int lineStart = text.lastIndexOf('\n', newline - 1) + 1;
+            StringBuilder indent = new StringBuilder();
+            for (int i = lineStart; i < newline; i++) {
+                char c = text.charAt(i);
+                if (c != ' ' && c != '\t') break;
+                indent.append(c);
+            }
+            char last = newline > 0 ? text.charAt(newline - 1) : ' ';
+            if (last == '{' || last == '(' || last == '[' || last == ':') indent.append("  ");
+            if (indent.length() > 0) {
+                s.insert(newline + 1, indent);
+                Selection.setSelection(s, newline + 1 + indent.length());
+            }
+        } finally {
+            applyingIndent = false;
+        }
+    }
+
+    // ---------- symbol bar ----------
+
+    private void buildSymbolBar() {
+        LinearLayout bar = findViewById(R.id.symbols);
+        addKey(bar, "Undo", () -> editor.onTextContextMenuItem(android.R.id.undo));
+        addKey(bar, "Redo", () -> editor.onTextContextMenuItem(android.R.id.redo));
+        String[][] keys = {
+                {"Tab", "  ", "0"}, {"{ }", "{}", "1"}, {"( )", "()", "1"}, {"[ ]", "[]", "1"},
+                {"< >", "<>", "1"}, {"\"", "\"\"", "1"}, {"'", "''", "1"}, {";", ";", "0"},
+                {":", ":", "0"}, {"=", "=", "0"}, {"/", "/", "0"}, {"$", "$", "0"}, {"#", "#", "0"},
+                {"!", "!", "0"}, {"&", "&", "0"}, {"|", "|", "0"}, {"_", "_", "0"}, {"-", "-", "0"},
+                {"+", "+", "0"}, {"*", "*", "0"}, {"\\", "\\", "0"}
+        };
+        for (String[] key : keys) {
+            addKey(bar, key[0], () -> insertText(key[1], Integer.parseInt(key[2])));
+        }
+    }
+
+    private void addKey(LinearLayout bar, String label, Runnable action) {
+        TextView key = new TextView(this);
+        key.setText(label);
+        key.setTextSize(15);
+        key.setTypeface(Typeface.MONOSPACE);
+        key.setTextColor(getColor(R.color.text));
+        key.setGravity(Gravity.CENTER);
+        key.setMinWidth(dp(44));
+        key.setPadding(dp(10), 0, dp(10), 0);
+        TypedValue out = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true)) {
+            key.setBackgroundResource(out.resourceId);
+        }
+        key.setOnClickListener(v -> action.run());
+        bar.addView(key, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Inserts text at the cursor (replacing a selection); back moves the cursor left afterwards. */
+    private void insertText(String text, int back) {
+        int a = Math.max(editor.getSelectionStart(), 0);
+        int b = Math.max(editor.getSelectionEnd(), 0);
+        int start = Math.min(a, b);
+        editor.getText().replace(start, Math.max(a, b), text);
+        editor.setSelection(start + text.length() - back);
+    }
+
+    // ---------- find and replace ----------
+
+    private void showFind() {
+        EditText find = new EditText(this);
+        find.setHint("Find");
+        find.setSingleLine(true);
+        EditText replace = new EditText(this);
+        replace.setHint("Replace with");
+        replace.setSingleLine(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(10), dp(20), 0);
+        box.addView(find);
+        box.addView(replace);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Find and replace")
+                .setView(box)
+                .setPositiveButton("Find next", null)
+                .setNeutralButton("Replace all", null)
+                .setNegativeButton("Close", null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
+                v -> findNext(find.getText().toString()));
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(
+                v -> replaceAll(find.getText().toString(), replace.getText().toString()));
+    }
+
+    private void findNext(String query) {
+        if (query.isEmpty()) return;
+        String text = editor.getText().toString();
+        int from = Math.max(editor.getSelectionEnd(), 0);
+        int at = text.indexOf(query, from);
+        if (at < 0) at = text.indexOf(query);
+        if (at < 0) {
+            Toast.makeText(this, "Not found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        editor.setSelection(at, at + query.length());
+        int line = 1;
+        for (int i = 0; i < at; i++) {
+            if (text.charAt(i) == '\n') line++;
+        }
+        Toast.makeText(this, "Line " + line, Toast.LENGTH_SHORT).show();
+    }
+
+    private void replaceAll(String query, String with) {
+        if (query.isEmpty()) return;
+        String text = editor.getText().toString();
+        int count = 0;
+        for (int at = text.indexOf(query); at >= 0; at = text.indexOf(query, at + query.length())) {
+            count++;
+        }
+        if (count == 0) {
+            Toast.makeText(this, "Not found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        editor.setText(text.replace(query, with));
+        Toast.makeText(this, "Replaced " + count, Toast.LENGTH_SHORT).show();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void updateGutter(CharSequence text) {
