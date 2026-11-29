@@ -29,6 +29,7 @@
         <activity android:name=".FilesActivity" />
         <activity android:name=".PreviewActivity" />
         <activity android:name=".RuntimesActivity" />
+        <activity android:name=".ScriptRunActivity" />
         <activity android:name=".FolderPickerActivity" />
         <activity android:name=".HistoryActivity" />
         <activity

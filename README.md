@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v1.2: run Python scripts with a live console (needs the Python runtime).
+
 v1.1: Agent mode, the AI edits your project files itself (with Undo).
 
 v1.0: app icon, Node.js runtime support, clearer error messages.

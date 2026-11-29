@@ -1,6 +1,5 @@
 package com.hex.coder;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -78,16 +77,12 @@ public class EditorActivity extends AppCompatActivity {
         });
 
         String lower = path.toLowerCase();
-        String leaf = lower.substring(lower.lastIndexOf('/') + 1);
-        if (lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".php")
-                || leaf.equals("server.js") || leaf.equals("app.js") || leaf.equals("index.js")) {
+        if (Run.isRunnable(path)) {
             View run = findViewById(R.id.btnRun);
             run.setVisibility(View.VISIBLE);
             run.setOnClickListener(v -> {
                 if (!save()) return;
-                Intent intent = new Intent(this, PreviewActivity.class);
-                intent.putExtra(PreviewActivity.EXTRA_PATH, path);
-                startActivity(intent);
+                startActivity(Run.intentFor(this, path));
             });
         }
 

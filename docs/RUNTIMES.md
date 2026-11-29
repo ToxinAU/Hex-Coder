@@ -69,3 +69,7 @@ zlib, ...). Keep their notices if you redistribute the zip.
   you tap Run on that file) is started with `node <file>`. The app sets `PORT` and `HOST`
   (127.0.0.1), so write `app.listen(process.env.PORT)`. No `npm install` yet, so use only
   Node's built-in modules for now.
+- **Python**: `.py` files run with `python -u file.py` in a console screen (output streams
+  live, Stop and Run again from the toolbar). The zip contains the standard library under
+  `lib/python3.x/`; the app sets `PYTHONHOME` to the runtime folder. There is no keyboard
+  input (stdin) yet, and no `pip install`.

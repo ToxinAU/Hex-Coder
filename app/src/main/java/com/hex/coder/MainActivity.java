@@ -495,13 +495,10 @@ public class MainActivity extends AppCompatActivity {
         label.setTextColor(getColor(R.color.text_secondary));
         header.addView(label, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (!editBlock && seg.name != null && isRunnable(seg.name)) {
+        if (!editBlock && seg.name != null && Run.isRunnable(seg.name)) {
             header.addView(newAction("Run", v -> {
-                saveWithReview(Collections.singletonList(new Change(seg.name, seg.text)), () -> {
-                    Intent intent = new Intent(this, PreviewActivity.class);
-                    intent.putExtra(PreviewActivity.EXTRA_PATH, seg.name);
-                    startActivity(intent);
-                });
+                saveWithReview(Collections.singletonList(new Change(seg.name, seg.text)),
+                        () -> startActivity(Run.intentFor(this, seg.name)));
             }));
         }
         header.addView(newAction("Copy", v -> copyCode(seg.text)));
@@ -653,13 +650,6 @@ public class MainActivity extends AppCompatActivity {
         sb.append('\n');
     }
 
-    private static boolean isRunnable(String name) {
-        String n = name.toLowerCase();
-        String leaf = n.substring(n.lastIndexOf('/') + 1);
-        return n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".php")
-                || leaf.equals("server.js") || leaf.equals("app.js") || leaf.equals("index.js");
-    }
-
     /** Turns "HTTP 400: message" into advice plus the provider's own message. */
     private static String friendlyError(String error) {
         if (!error.startsWith("HTTP ")) return error;
@@ -771,7 +761,7 @@ public class MainActivity extends AppCompatActivity {
 
         String runPath = null;
         for (String path : result.touched) {
-            if (isRunnable(path)) {
+            if (Run.isRunnable(path)) {
                 runPath = path;
                 break;
             }
@@ -789,11 +779,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (runPath != null) {
             String path = runPath;
-            actions.addView(newAction("Run", v -> {
-                Intent intent = new Intent(this, PreviewActivity.class);
-                intent.putExtra(PreviewActivity.EXTRA_PATH, path);
-                startActivity(intent);
-            }));
+            actions.addView(newAction("Run", v -> startActivity(Run.intentFor(this, path))));
         }
         if (actions.getChildCount() > 0) card.addView(actions);
         return card;

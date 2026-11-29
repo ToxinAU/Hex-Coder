@@ -60,3 +60,8 @@ with a little context) and asks before overwriting. Works for Save, Save all and
 
 App icon, clearer API error messages, and Node.js as a second runtime (built from Termux
 packages like PHP). Next ideas: npm support, Python runtime, auto-apply mode.
+
+## Python scripts (v1.2)
+
+`.py` files get a Run button that opens a console screen with live output, once the Python
+runtime is installed (build it with the "Build runtimes" workflow, see docs/RUNTIMES.md).

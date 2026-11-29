@@ -4,6 +4,7 @@
 Usage:
   build_runtime.py                      PHP (default)
   build_runtime.py --package nodejs --id node --name Node.js --entry bin/node
+  build_runtime.py --package python --id python --name Python --entry bin/python3
 
 Termux binaries look for libraries in /data/data/com.termux/..., but Android's linker also
 honours LD_LIBRARY_PATH, which the app sets to <runtime>/lib. So we only need to bundle
@@ -16,6 +17,7 @@ Output:
 Needs: python3, dpkg-deb and readelf (both present on ubuntu runners).
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -117,7 +119,20 @@ def main():
 
     # Walk the library closure starting from php.
     libdir = os.path.join(usr, "lib")
-    chosen, queue = {}, needed_libs(php)
+    queue = needed_libs(php)
+
+    # Python also needs its standard library; its extension modules (lib-dynload/*.so) pull in
+    # more shared libraries, so they are part of the closure too.
+    stdlib = None
+    if args.id == "python":
+        found = sorted(glob.glob(os.path.join(libdir, "python3.*")))
+        found = [f for f in found if os.path.isdir(f)]
+        if not found:
+            sys.exit("python standard library not found in the Termux package")
+        stdlib = found[0]
+        for so in glob.glob(os.path.join(stdlib, "lib-dynload", "*.so")):
+            queue.extend(needed_libs(so))
+    chosen = {}
     while queue:
         lib = queue.pop()
         if lib in chosen:
@@ -138,6 +153,17 @@ def main():
             z.write(real, "lib/" + lib)
         if args.id == "php":
             z.writestr("php.ini", PHP_INI)
+        if stdlib:
+            skip = {"test", "tests", "idlelib", "tkinter", "turtledemo", "lib2to3",
+                    "__pycache__", "ensurepip", "site-packages"}
+            base = os.path.basename(stdlib)
+            for dirpath, dirnames, filenames in os.walk(stdlib):
+                dirnames[:] = [d for d in dirnames if d not in skip]
+                for name in filenames:
+                    full = os.path.join(dirpath, name)
+                    if os.path.isfile(full):
+                        rel = os.path.relpath(full, stdlib)
+                        z.write(full, "lib/" + base + "/" + rel)
 
     digest = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
     version = index[args.package]["Version"].split("-")[0]
