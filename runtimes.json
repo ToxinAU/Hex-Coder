@@ -1,1 +1,40 @@
-{"runtimes": []}
+{
+  "runtimes": [
+    {
+      "id": "php",
+      "name": "PHP",
+      "version": "8.5.13",
+      "abis": {
+        "arm64-v8a": {
+          "url": "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/php-arm64.zip",
+          "sha256": "47706773e64c1c0f6dee282948bc03b7fd6c87e8d849da9895e950701ae34b98",
+          "entry": "bin/php"
+        }
+      }
+    },
+    {
+      "id": "node",
+      "name": "Node.js",
+      "version": "26.13.1",
+      "abis": {
+        "arm64-v8a": {
+          "url": "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/node-arm64.zip",
+          "sha256": "55b1eb61cd5e23055f8f21c298116372781b4585d11b5676eba806cfd8b9c601",
+          "entry": "bin/node"
+        }
+      }
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "version": "3.14.10",
+      "abis": {
+        "arm64-v8a": {
+          "url": "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/python-arm64.zip",
+          "sha256": "702e2c1faf4c00001b76fef394f4faea3c74d3a5411d22aaedc3dbae5dd69b07",
+          "entry": "bin/python3"
+        }
+      }
+    }
+  ]
+}
