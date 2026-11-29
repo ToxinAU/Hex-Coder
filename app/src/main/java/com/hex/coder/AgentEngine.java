@@ -1,24 +1,28 @@
 package com.hex.coder;
 
+import android.content.Context;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses file changes out of an AI reply and applies them to the project (agent mode).
+ * The agent's hands: parses actions out of an AI reply and carries them out in the project.
  *
- * Supported forms:
- *  - a fenced code block whose first line names the file: the whole file is written
- *  - "@edit path" followed by a SEARCH / REPLACE block: one exact text replacement
- *  - "@delete path": the file is removed
+ * Changes:  a fenced code block whose first line names the file (whole file), "@edit path" with a
+ *           SEARCH / REPLACE block, "@delete path", "@move from to", "@mkdir path".
+ * Looking:  "@read path", "@list [folder]", "@search text", "@run path" (py, js, php).
+ * Finish:   a line containing only "@done".
  */
 final class AgentEngine {
 
-    private static final int MAX_OPS = 20;
+    private static final int MAX_OPS = 30;
+    private static final int MAX_OBSERVATION_CHARS = 30000;
 
     private static final Pattern EDIT = Pattern.compile(
             "^@edit[ \\t]+(\\S+)[ \\t]*\\r?\\n<<<<<<<[ \\t]*SEARCH[ \\t]*\\r?\\n(.*?)\\r?\\n"
@@ -26,11 +30,15 @@ final class AgentEngine {
             Pattern.DOTALL | Pattern.MULTILINE);
     private static final Pattern DELETE =
             Pattern.compile("^@delete[ \\t]+(\\S+)[ \\t]*$", Pattern.MULTILINE);
+    private static final Pattern FENCED = Pattern.compile("```.*?```", Pattern.DOTALL);
+    private static final Pattern TOOL = Pattern.compile(
+            "^@(read|list|search|run|move|mkdir|done)\\b[ \\t]*(.*)$", Pattern.MULTILINE);
+    private static final Pattern MOVE_ARGS = Pattern.compile("^(\\S+)\\s*(?:->|=>|to)?\\s*(\\S+)$");
 
     static final class Op {
-        final String kind; // "write", "edit" or "delete"
+        final String kind; // write, edit, delete, move, mkdir
         final String path;
-        final String content;
+        final String content; // write: file text, move: destination
         final String search;
         final String replace;
 
@@ -40,6 +48,30 @@ final class AgentEngine {
             this.content = content;
             this.search = search;
             this.replace = replace;
+        }
+    }
+
+    /** Things the agent only looks at, plus the finish marker. */
+    static final class Tools {
+        final List<String> reads = new ArrayList<>();
+        final List<String> searches = new ArrayList<>();
+        final List<String> runs = new ArrayList<>();
+        final List<String[]> moves = new ArrayList<>();
+        final List<String> mkdirs = new ArrayList<>();
+        String listPrefix; // null when @list was not used
+        boolean done;
+
+        boolean hasObservations() {
+            return !reads.isEmpty() || !searches.isEmpty() || !runs.isEmpty() || listPrefix != null;
+        }
+
+        List<String> labels() {
+            List<String> out = new ArrayList<>();
+            for (String r : reads) out.add("read " + r);
+            if (listPrefix != null) out.add("listed files");
+            for (String s : searches) out.add("searched \"" + s + "\"");
+            for (String r : runs) out.add("ran " + r);
+            return out;
         }
     }
 
@@ -78,12 +110,54 @@ final class AgentEngine {
         final List<String> failed = new ArrayList<>();
         final List<String> failedPaths = new ArrayList<>();
         final List<String> touched = new ArrayList<>();
+        final List<String> notes = new ArrayList<>();
         final UndoLog undo = new UndoLog();
     }
 
     private AgentEngine() {
     }
 
+    // ---------- parsing ----------
+
+    static Tools parseTools(String reply) {
+        Tools t = new Tools();
+        String text = FENCED.matcher(reply).replaceAll("");
+        Matcher m = TOOL.matcher(text);
+        while (m.find()) {
+            String cmd = m.group(1);
+            String arg = m.group(2).trim();
+            switch (cmd) {
+                case "read":
+                    for (String p : arg.split("\\s+")) {
+                        if (!clean(p).isEmpty()) t.reads.add(clean(p));
+                    }
+                    break;
+                case "list":
+                    t.listPrefix = clean(arg);
+                    break;
+                case "search":
+                    if (!arg.isEmpty()) t.searches.add(arg.replaceAll("^[\"'`]|[\"'`]$", ""));
+                    break;
+                case "run":
+                    if (!clean(arg).isEmpty()) t.runs.add(clean(arg.split("\\s+")[0]));
+                    break;
+                case "move": {
+                    Matcher mm = MOVE_ARGS.matcher(arg);
+                    if (mm.matches()) t.moves.add(new String[]{clean(mm.group(1)), clean(mm.group(2))});
+                    break;
+                }
+                case "mkdir":
+                    if (!clean(arg).isEmpty()) t.mkdirs.add(clean(arg));
+                    break;
+                default:
+                    t.done = true;
+                    break;
+            }
+        }
+        return t;
+    }
+
+    /** All actions that change the project. */
     static List<Op> parse(String reply) {
         List<Op> ops = new ArrayList<>();
         for (CodeBlocks.Segment s : CodeBlocks.split(reply)) {
@@ -95,6 +169,9 @@ final class AgentEngine {
         while (m.find()) {
             ops.add(new Op("edit", clean(m.group(1)), null, m.group(2), m.group(3)));
         }
+        Tools tools = parseTools(reply);
+        for (String dir : tools.mkdirs) ops.add(new Op("mkdir", dir, null, null, null));
+        for (String[] mv : tools.moves) ops.add(new Op("move", mv[0], mv[1], null, null));
         Matcher d = DELETE.matcher(reply);
         while (d.find()) {
             ops.add(new Op("delete", clean(d.group(1)), null, null, null));
@@ -104,15 +181,15 @@ final class AgentEngine {
 
     /** Replaces edit blocks and delete lines in prose with a short readable line. */
     static String stripEdits(String text) {
-        text = replaceAll(EDIT, text, 1, "Edit: ");
-        return replaceAll(DELETE, text, 1, "Delete: ");
+        text = replaceAll(EDIT, text, "Edit: ");
+        return replaceAll(DELETE, text, "Delete: ");
     }
 
-    private static String replaceAll(Pattern p, String text, int group, String prefix) {
+    private static String replaceAll(Pattern p, String text, String prefix) {
         Matcher m = p.matcher(text);
         StringBuffer sb = new StringBuffer();
         while (m.find()) {
-            m.appendReplacement(sb, Matcher.quoteReplacement(prefix + clean(m.group(group))));
+            m.appendReplacement(sb, Matcher.quoteReplacement(prefix + clean(m.group(1))));
         }
         m.appendTail(sb);
         return sb.toString();
@@ -136,6 +213,8 @@ final class AgentEngine {
         return true;
     }
 
+    // ---------- changing files ----------
+
     static Result apply(ProjectStore store, String project, List<Op> ops) {
         Result r = new Result();
         for (Op op : ops) {
@@ -150,6 +229,13 @@ final class AgentEngine {
                         break;
                     case "edit":
                         edit(store, project, op, r);
+                        break;
+                    case "mkdir":
+                        store.makeDir(project, op.path);
+                        r.done.add(op.path + "/  folder created");
+                        break;
+                    case "move":
+                        move(store, project, op.path, op.content, r);
                         break;
                     default:
                         delete(store, project, op.path, r);
@@ -210,6 +296,30 @@ final class AgentEngine {
         if (!r.touched.contains(op.path)) r.touched.add(op.path);
     }
 
+    private static void move(ProjectStore store, String project, String from, String to, Result r)
+            throws IOException {
+        if (!pathOk(to)) {
+            fail(r, from, "target path not allowed");
+            return;
+        }
+        if (!store.exists(project, from)) {
+            fail(r, from, "file not found");
+            return;
+        }
+        boolean text = ProjectStore.isTextFile(from);
+        String old = text ? store.read(project, from) : null;
+        if (!store.rename(project, from, to)) {
+            fail(r, from, "the target already exists");
+            return;
+        }
+        if (text) {
+            r.undo.remember(from, old);
+            r.undo.remember(to, null);
+        }
+        r.done.add(from + "  moved to " + to);
+        r.touched.add(to);
+    }
+
     private static void delete(ProjectStore store, String project, String path, Result r)
             throws IOException {
         if (!store.exists(project, path)) {
@@ -226,22 +336,103 @@ final class AgentEngine {
         if (!r.failedPaths.contains(path)) r.failedPaths.add(path);
     }
 
-    /** Message sent back to the AI when some changes could not be applied. */
-    static String failureReport(ProjectStore store, String project, Result r) {
-        StringBuilder sb = new StringBuilder("Some of your changes could not be applied:\n");
-        for (String line : r.failed) sb.append("- ").append(line).append('\n');
-        sb.append("\nCurrent content of the affected files:\n");
-        for (String path : r.failedPaths) {
-            sb.append("\n=== ").append(path).append(" ===\n");
+    // ---------- looking around ----------
+
+    /** Runs the read-only tools and returns their output as text for the AI. Blocks. */
+    static String observe(Context context, ProjectStore store, String project, Tools t) {
+        StringBuilder sb = new StringBuilder();
+        for (String path : t.reads) {
+            sb.append("\n[read ").append(path).append("]\n");
             try {
                 String content = store.read(project, path);
                 sb.append(content.length() > 20000 ? content.substring(0, 20000) + "\n(truncated)"
                         : content).append('\n');
             } catch (IOException e) {
-                sb.append("(file does not exist)\n");
+                sb.append("(cannot read: ").append(e.getMessage()).append(")\n");
             }
         }
-        sb.append("\nPlease send the corrected changes.");
+        if (t.listPrefix != null) {
+            sb.append("\n[files]\n");
+            String prefix = t.listPrefix.isEmpty() ? "" : t.listPrefix.replaceAll("/+$", "") + "/";
+            int shown = 0;
+            for (String f : store.listFiles(project)) {
+                if (f.startsWith(prefix)) {
+                    sb.append(f).append('\n');
+                    shown++;
+                }
+            }
+            if (shown == 0) sb.append("(no files)\n");
+        }
+        for (String query : t.searches) {
+            sb.append("\n[search ").append(query).append("]\n").append(search(store, project, query));
+        }
+        for (String path : t.runs) {
+            sb.append("\n[run ").append(path).append("]\n")
+                    .append(ScriptRunner.run(context, store, project, path, 30)).append('\n');
+        }
+        if (sb.length() > MAX_OBSERVATION_CHARS) {
+            sb.setLength(MAX_OBSERVATION_CHARS);
+            sb.append("\n(output truncated)");
+        }
+        return sb.toString();
+    }
+
+    private static String search(ProjectStore store, String project, String query) {
+        String q = query.toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder();
+        int matches = 0;
+        for (String path : store.listFiles(project)) {
+            if (!ProjectStore.isTextFile(path) || store.size(project, path) > 200000) continue;
+            String content;
+            try {
+                content = store.read(project, path);
+            } catch (IOException e) {
+                continue;
+            }
+            String[] lines = content.split("\n", -1);
+            for (int i = 0; i < lines.length && matches < 60; i++) {
+                if (lines[i].toLowerCase(Locale.ROOT).contains(q)) {
+                    String line = lines[i].trim();
+                    sb.append(path).append(':').append(i + 1).append(": ")
+                            .append(line.length() > 160 ? line.substring(0, 160) + "…" : line)
+                            .append('\n');
+                    matches++;
+                }
+            }
+            if (matches >= 60) break;
+        }
+        return matches == 0 ? "(no matches)\n" : sb.toString();
+    }
+
+    // ---------- feedback to the AI ----------
+
+    /** What the AI receives after a step: changes, failures and tool results. */
+    static String stepReport(ProjectStore store, String project, Result r, String observed) {
+        StringBuilder sb = new StringBuilder("Agent step results:\n");
+        if (r.done.isEmpty()) {
+            sb.append("No file changes.\n");
+        } else {
+            sb.append("Changes applied:\n");
+            for (String d : r.done) sb.append("- ").append(d).append('\n');
+        }
+        if (!r.failed.isEmpty()) {
+            sb.append("\nThese changes could not be applied:\n");
+            for (String f : r.failed) sb.append("- ").append(f).append('\n');
+            sb.append("\nCurrent content of the affected files:\n");
+            for (String path : r.failedPaths) {
+                sb.append("\n=== ").append(path).append(" ===\n");
+                try {
+                    String content = store.read(project, path);
+                    sb.append(content.length() > 20000 ? content.substring(0, 20000) + "\n(truncated)"
+                            : content).append('\n');
+                } catch (IOException e) {
+                    sb.append("(file does not exist)\n");
+                }
+            }
+        }
+        if (!observed.isEmpty()) sb.append("\nTool results:").append(observed);
+        sb.append("\nContinue with the next step. When the whole task is complete, end your reply "
+                + "with a line containing only @done.");
         return sb.toString();
     }
 }

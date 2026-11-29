@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v2.0: autonomous agent loop (creates files, reads, searches, runs scripts, continues until done); stronger reconnect in the background.
+
 v1.5: theme and editor text size settings, keyboard input for Python scripts.
 
 v1.4: symbol bar, find and replace, auto-indent, file rename/duplicate, zip export/import, templates, regenerate.

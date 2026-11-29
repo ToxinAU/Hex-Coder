@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
 
+import com.google.android.material.button.MaterialButton;
 import com.hex.coder.ai.Providers;
 
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ public class SettingsActivity extends AppCompatActivity {
     private View btnRemove;
     private EditText etPort;
     private SwitchCompat swLan;
+    private MaterialButton btnBattery;
     private SharedPreferences prefs;
     private Spinner spTheme;
     private Spinner spTextSize;
@@ -47,6 +49,8 @@ public class SettingsActivity extends AppCompatActivity {
         etModel = findViewById(R.id.etModel);
         btnRemove = findViewById(R.id.btnRemoveProvider);
         etPort = findViewById(R.id.etPort);
+        btnBattery = findViewById(R.id.btnBattery);
+        btnBattery.setOnClickListener(v -> Battery.request(this));
         swLan = findViewById(R.id.swLan);
         prefs = getSharedPreferences("hexcoder", MODE_PRIVATE);
         etPort.setText(String.valueOf(prefs.getInt("server_port", 8080)));
@@ -82,6 +86,14 @@ public class SettingsActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, RuntimesActivity.class)));
         findViewById(R.id.btnAddCustom).setOnClickListener(v -> addCustom());
         btnRemove.setOnClickListener(v -> removeCustom());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean allowed = Battery.isAllowed(this);
+        btnBattery.setText(allowed ? "Background activity allowed" : "Allow background activity");
+        btnBattery.setEnabled(!allowed);
     }
 
     private ArrayAdapter<String> simpleAdapter(String[] items) {

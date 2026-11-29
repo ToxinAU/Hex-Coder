@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.StyleSpan;
@@ -58,18 +59,25 @@ public class MainActivity extends AppCompatActivity {
                     + "lines of the form '@read path/to/file' (one per line) and nothing else; the "
                     + "app will send you those files.";
     private static final String AGENT_PROMPT =
-            "AGENT MODE is on: your file changes are applied to the project automatically. "
-                    + "Use only these forms. (1) Create or fully replace a file: a fenced code block "
-                    + "whose first line is a comment with the file path, containing the COMPLETE file. "
-                    + "(2) Change part of an existing file (preferred for small changes): a line "
-                    + "'@edit path/to/file', then '<<<<<<< SEARCH', the exact existing text (enough "
-                    + "lines to be unique), '=======', the new text, '>>>>>>> REPLACE'. Repeat the "
-                    + "@edit line for every change. (3) Delete a file: a line '@delete path/to/file'. "
-                    + "(4) To see a file that is not included: reply with only '@read path' lines. "
-                    + "Afterwards describe what you changed in one or two short sentences.";
+            "AGENT MODE: you work like an autonomous coding agent inside the user's project and "
+                    + "may take many steps. Your file changes are applied automatically. Tools, one "
+                    + "per line, never inside code blocks: "
+                    + "(1) create or fully replace a file: a fenced code block whose first line is a "
+                    + "comment with the path, containing the COMPLETE file; "
+                    + "(2) change part of a file: '@edit path/to/file', then '<<<<<<< SEARCH', the exact "
+                    + "existing text (enough lines to be unique), '=======', the new text, "
+                    + "'>>>>>>> REPLACE' (repeat the @edit line for every change); "
+                    + "(3) '@delete path', '@move from to', '@mkdir path'; "
+                    + "(4) look around: '@read path', '@list' or '@list folder', '@search text'; "
+                    + "(5) '@run path' runs a .py, .js or .php file (30 s limit) and returns its output. "
+                    + "After each step you get the results and continue on your own. For a big task "
+                    + "start with a short numbered plan, then do the steps. Do not ask for permission, "
+                    + "just do the work. When the whole task is finished, put a line containing only "
+                    + "@done at the end of your reply, after a short summary.";
     private static final int CONTEXT_CHARS = 40000;
     private static final int MAX_AUTO_READS = 3;
-    private static final int MAX_RESUMES = 3;
+    private static final int MAX_RESUMES = 8;
+    private static final int MAX_AGENT_STEPS = 25;
     private static final int MAX_READ_CHARS = 60000;
     private static final Pattern READ_LINE = Pattern.compile("^@read\\s+(\\S.*)$");
 
@@ -94,6 +102,8 @@ public class MainActivity extends AppCompatActivity {
     private Reply active;
     private boolean busy;
     private int resumes;
+    private int agentSteps;
+    private int agentGen;
     private long lastCheckpoint;
     private final Handler retryHandler = new Handler(Looper.getMainLooper());
     private int autoReads;
@@ -212,6 +222,20 @@ public class MainActivity extends AppCompatActivity {
         agent = on;
         uiPrefs.edit().putBoolean("agent", on).apply();
         updateAgentChip();
+        if (on) askBackground();
+    }
+
+    /** Offers the background permission once, so long agent tasks survive a sleeping screen. */
+    private void askBackground() {
+        if (Battery.isAllowed(this) || uiPrefs.getBoolean("battery_asked", false)) return;
+        uiPrefs.edit().putBoolean("battery_asked", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Keep working in the background?")
+                .setMessage("Android can cut the connection when the screen is off, which stops long "
+                        + "agent tasks. Allow Hex Coder to run in the background so they keep going.")
+                .setPositiveButton("Allow", (d, w) -> Battery.request(this))
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     private void updateAgentChip() {
@@ -253,6 +277,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void stop() {
+        agentGen++;
         retryHandler.removeCallbacksAndMessages(null);
         if (provider != null) provider.cancel();
         if (active != null) {
@@ -284,6 +309,7 @@ public class MainActivity extends AppCompatActivity {
         input.setText("");
         autoReads = 0;
         resumes = 0;
+        agentSteps = 0;
         lastUserPrompt = text;
         history.add(new Message("user", text));
         if (chatId == null) chatId = String.valueOf(System.currentTimeMillis());
@@ -346,7 +372,7 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 List<String> reads = parseReads(m.content);
                 if (reads != null) {
-                    messages.addView(newBubble("Reading " + String.join(", ", reads) + "…", false),
+                    messages.addView(newBubble("Reading " + TextUtils.join(", ", reads) + "…", false),
                             bubbleParams(false));
                 } else {
                     insertAssistant(m.content, messages.getChildCount());
@@ -375,6 +401,7 @@ public class MainActivity extends AppCompatActivity {
         lastUserPrompt = history.get(lastUser).content;
         autoReads = 0;
         resumes = 0;
+        agentSteps = 0;
         renderHistory();
         startStream(lastUserPrompt);
     }
@@ -475,11 +502,11 @@ public class MainActivity extends AppCompatActivity {
             if (buffer.length() > 0) {
                 String text = buffer.toString();
                 history.add(new Message("assistant", text));
-                if (!cutOff) {
+                if (!cutOff && !agent) {
                     List<String> reads = parseReads(text);
                     if (reads != null && autoReads < MAX_AUTO_READS) {
                         autoReads++;
-                        view.setText("Reading " + String.join(", ", reads) + "…");
+                        view.setText("Reading " + TextUtils.join(", ", reads) + "…");
                         history.add(new Message("user", readFiles(reads)));
                         saveChat();
                         startStream("");
@@ -491,7 +518,7 @@ public class MainActivity extends AppCompatActivity {
                     messages.addView(newBubble(friendlyError(error), false), bubbleParams(false));
                 }
                 // Keep everything that was completed, even if the connection broke half way.
-                if (agent && runAgent(text)) return;
+                if (agent && runAgent(text, !cutOff)) return;
                 if (cutOff && resumeAfterCutOff(error)) return;
             } else {
                 if (cutOff && retryEmpty(this, error)) return;
@@ -516,17 +543,36 @@ public class MainActivity extends AppCompatActivity {
     /** True for messages the app sends on its own, which are not shown as chat bubbles. */
     private static boolean isInternal(String content) {
         return content.startsWith("Requested files:\n")
+                || content.startsWith("Agent step results")
                 || content.startsWith("Some of your changes could not be applied")
                 || content.startsWith("Your previous reply was cut off");
     }
 
     /** The connection broke before any text arrived: try again in a moment. */
+    /** Retries after a growing delay, and waits for the network to come back first. */
+    private void scheduleRetry(Runnable action) {
+        long delay = Math.min(30000L, 2000L << Math.min(resumes, 4));
+        retryHandler.postDelayed(new Runnable() {
+            private long waited;
+
+            @Override
+            public void run() {
+                if (!Net.isOnline(MainActivity.this) && waited < 10 * 60 * 1000L) {
+                    waited += 3000;
+                    retryHandler.postDelayed(this, 3000);
+                    return;
+                }
+                action.run();
+            }
+        }, delay);
+    }
+
     private boolean retryEmpty(Reply reply, String error) {
         if (!isRetryable(error) || resumes >= MAX_RESUMES) return false;
         resumes++;
         messages.removeView(reply.view);
         String prompt = reply.prompt;
-        retryHandler.postDelayed(() -> startStream(prompt), 3000);
+        scheduleRetry(() -> startStream(prompt));
         return true;
     }
 
@@ -537,7 +583,7 @@ public class MainActivity extends AppCompatActivity {
         history.add(new Message("user", "Your previous reply was cut off by a connection problem. "
                 + "Continue exactly where you stopped. Do not repeat anything that is already complete."));
         saveChat();
-        retryHandler.postDelayed(() -> startStream(""), 3000);
+        scheduleRetry(() -> startStream(""));
         return true;
     }
 
@@ -832,22 +878,43 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Applies the AI's file changes in agent mode. Returns true if it started a retry. */
-    private boolean runAgent(String reply) {
+    /**
+     * One agent step: carries out the AI's actions, then (when allowed) sends the results back so
+     * it continues on its own until it says @done. Returns true if another step was started.
+     */
+    private boolean runAgent(String reply, boolean allowContinue) {
+        AgentEngine.Tools tools = AgentEngine.parseTools(reply);
         List<AgentEngine.Op> ops = AgentEngine.parse(reply);
-        if (ops.isEmpty()) return false;
+        if (ops.isEmpty() && !tools.hasObservations()) return false;
         String project = projects.current();
         AgentEngine.Result result = AgentEngine.apply(projects, project, ops);
+        result.notes.addAll(tools.labels());
         messages.addView(newAgentCard(project, result), codeParams());
         scrollToBottom();
-        if (!result.failed.isEmpty() && autoReads < MAX_AUTO_READS) {
-            autoReads++;
-            history.add(new Message("user", AgentEngine.failureReport(projects, project, result)));
-            saveChat();
-            startStream("");
-            return true;
+
+        boolean needsMore = tools.hasObservations() || !result.failed.isEmpty();
+        if (!allowContinue || (tools.done && !needsMore)) return false;
+        if (agentSteps >= MAX_AGENT_STEPS) {
+            messages.addView(newBubble("Stopped after " + MAX_AGENT_STEPS
+                    + " steps. Write \"continue\" to go on.", false), bubbleParams(false));
+            return false;
         }
-        return false;
+        agentSteps++;
+        agentHint.setText("Working\u2026 step " + agentSteps);
+        final int gen = agentGen;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            String observed = tools.hasObservations()
+                    ? AgentEngine.observe(app, projects, project, tools) : "";
+            String report = AgentEngine.stepReport(projects, project, result, observed);
+            runOnUiThread(() -> {
+                if (gen != agentGen) return;
+                history.add(new Message("user", report));
+                saveChat();
+                startStream("");
+            });
+        }, "hexcoder-agent-step").start();
+        return true;
     }
 
     private View newAgentCard(String project, AgentEngine.Result result) {
@@ -860,11 +927,19 @@ public class MainActivity extends AppCompatActivity {
         title.setTextSize(13);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(getColor(R.color.text));
-        String summary = result.done.size() + " change" + (result.done.size() == 1 ? "" : "s");
-        if (!result.failed.isEmpty()) summary += ", " + result.failed.size() + " failed";
+        String summary;
+        if (result.done.isEmpty() && result.failed.isEmpty()) {
+            summary = "looking around";
+        } else {
+            summary = result.done.size() + " change" + (result.done.size() == 1 ? "" : "s");
+            if (!result.failed.isEmpty()) summary += ", " + result.failed.size() + " failed";
+        }
         title.setText("Agent  \u2022  " + summary);
         card.addView(title);
 
+        for (String note : result.notes) {
+            card.addView(agentLine("\u2022 " + note, R.color.text_secondary));
+        }
         for (String line : result.done) card.addView(agentLine("\u2713 " + line, R.color.text_secondary));
         for (String line : result.failed) card.addView(agentLine("\u2717 " + line, R.color.danger));
 
@@ -909,6 +984,7 @@ public class MainActivity extends AppCompatActivity {
         busy = value;
         sendButton.setImageResource(value ? R.drawable.ic_stop : R.drawable.ic_send);
         sendButton.setContentDescription(value ? "Stop" : "Send");
+        if (!value) updateAgentChip();
     }
 
     private TextView newBubble(CharSequence text, boolean user) {

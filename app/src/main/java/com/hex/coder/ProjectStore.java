@@ -223,6 +223,12 @@ public final class ProjectStore {
         }
     }
 
+    /** Creates a folder inside the project. */
+    public void makeDir(String project, String path) throws IOException {
+        File dir = resolve(project, path);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create folder");
+    }
+
     /** Moves a file inside the project. Returns false if the target already exists. */
     public boolean rename(String project, String from, String to) throws IOException {
         File source = resolve(project, from);

@@ -10,6 +10,7 @@ import org.json.JSONTokener;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.util.List;
@@ -111,6 +112,14 @@ abstract class SseProvider implements AiProvider {
             return "The secure connection failed. Check the URL and your phone's date and time.";
         }
         String message = e.getMessage();
+        String lower = message == null ? "" : message.toLowerCase();
+        if (e instanceof SocketException || lower.contains("abort") || lower.contains("reset")
+                || lower.contains("broken pipe") || lower.contains("unexpected end of stream")
+                || lower.contains("connection closed") || lower.contains("stream was reset")) {
+            return "The connection was interrupted. This usually happens when the phone sleeps or "
+                    + "changes network. The app retries by itself; for long tasks allow background "
+                    + "activity in More, Settings.";
+        }
         return message == null || message.isEmpty() ? e.getClass().getSimpleName() : message;
     }
 

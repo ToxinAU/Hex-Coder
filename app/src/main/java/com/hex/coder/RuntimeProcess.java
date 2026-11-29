@@ -55,7 +55,7 @@ public final class RuntimeProcess {
 
         long deadline = System.currentTimeMillis() + 8000;
         while (System.currentTimeMillis() < deadline) {
-            if (!p.isAlive()) break;
+            if (!alive(p)) break;
             try (Socket s = new Socket()) {
                 s.connect(new InetSocketAddress("127.0.0.1", port), 200);
                 return port;
@@ -87,6 +87,16 @@ public final class RuntimeProcess {
         try (ServerSocket probe = new ServerSocket()) {
             probe.bind(address == null ? new InetSocketAddress(0) : new InetSocketAddress(address, 0));
             return probe.getLocalPort();
+        }
+    }
+
+    /** Process.isAlive needs API 26, so check through exitValue. */
+    private static boolean alive(Process p) {
+        try {
+            p.exitValue();
+            return false;
+        } catch (IllegalThreadStateException running) {
+            return true;
         }
     }
 

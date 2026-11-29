@@ -37,6 +37,18 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Autonomous agent (v2.0)
+
+Agent mode now works in a loop, like an editor agent. The AI can create, edit, move, delete
+files and folders, look around (`@read`, `@list`, `@search`) and run scripts (`@run x.py`,
+`.js`, `.php`, 30 s limit) and sees the results, then continues by itself for up to 25 steps
+until it ends with `@done`. Each step shows a card with what it did and an Undo button. Stop
+interrupts it. Failed edits are sent back with the current file so the AI can fix them.
+
+Connection drops (for example "Software caused connection abort" when the screen is off) are
+retried with a growing delay, waiting for the network first, up to 8 times. Settings has
+"Allow background activity" (battery optimisation off), also offered when Agent is turned on.
+
 ## Settings and input (v1.5)
 
 Theme (follow system, light, dark) and editor text size in Settings. Python scripts can read
