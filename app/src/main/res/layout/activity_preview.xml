@@ -58,6 +58,59 @@
         android:layout_height="1dp"
         android:background="@color/divider" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/code_bg"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/urlText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:singleLine="true"
+            android:textColor="@color/text"
+            android:textSize="12sp" />
+
+        <ImageButton
+            android:id="@+id/btnCopyUrl"
+            style="@style/IconButton"
+            android:contentDescription="Copy link"
+            android:src="@drawable/ic_copy" />
+
+        <ImageButton
+            android:id="@+id/btnOpenBrowser"
+            style="@style/IconButton"
+            android:contentDescription="Open in browser"
+            android:src="@drawable/ic_open_browser" />
+
+        <ImageButton
+            android:id="@+id/btnStopServer"
+            style="@style/IconButton"
+            android:contentDescription="Stop server"
+            android:src="@drawable/ic_stop_text" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/lanText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/code_bg"
+        android:fontFamily="monospace"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <WebView
         android:id="@+id/web"
         android:layout_width="match_parent"

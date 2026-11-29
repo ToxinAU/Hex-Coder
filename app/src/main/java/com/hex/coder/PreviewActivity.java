@@ -1,7 +1,13 @@
 package com.hex.coder;
 
 import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.ConsoleMessage;
@@ -16,26 +22,26 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-/** Runs the current project in a WebView, served locally (static server, or PHP if installed). */
-public class PreviewActivity extends AppCompatActivity {
+/**
+ * Runs the current project on a local server (static files, PHP or Node) and shows it in a
+ * WebView. The address is shown so it can be copied or opened in the phone's browser; the
+ * server keeps running in the background until it is stopped.
+ */
+public class PreviewActivity extends AppCompatActivity implements ServerHost.Listener {
 
     public static final String EXTRA_PATH = "path";
 
     private WebView web;
-    private LocalServer staticServer;
-    private RuntimeProcess runtimeProcess;
     private TextView console;
-    private ScrollView consolePanel;
     private TextView btnConsole;
+    private TextView urlText;
+    private TextView lanText;
+    private ScrollView consolePanel;
     private int logCount;
-    private boolean destroyed;
+    private String loadPath = "";
+    private String currentUrl = "";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -59,12 +65,24 @@ public class PreviewActivity extends AppCompatActivity {
         console = findViewById(R.id.console);
         consolePanel = findViewById(R.id.consolePanel);
         btnConsole = findViewById(R.id.btnConsole);
+        urlText = findViewById(R.id.urlText);
+        lanText = findViewById(R.id.lanText);
         web = findViewById(R.id.web);
 
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                showUrl(url);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                showUrl(url);
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
@@ -77,48 +95,107 @@ public class PreviewActivity extends AppCompatActivity {
                 return true;
             }
         });
+
         findViewById(R.id.btnReload).setOnClickListener(v -> {
             clearLog();
             web.reload();
         });
         btnConsole.setOnClickListener(v -> toggleConsole());
+        findViewById(R.id.btnCopyUrl).setOnClickListener(v -> copy(currentUrl));
+        lanText.setOnClickListener(v -> copy(String.valueOf(lanText.getTag())));
+        findViewById(R.id.btnOpenBrowser).setOnClickListener(v -> openInBrowser());
+        findViewById(R.id.btnStopServer).setOnClickListener(v -> {
+            ServerHost.stop(this);
+            Toast.makeText(this, "Server stopped", Toast.LENGTH_SHORT).show();
+            finish();
+        });
 
-        boolean hasPhp = path.toLowerCase().endsWith(".php");
-        for (String f : files) {
-            if (f.toLowerCase().endsWith(".php")) hasPhp = true;
-        }
         RuntimeManager runtimes = new RuntimeManager(this);
         File php = runtimes.executable("php");
         File node = runtimes.executable("node");
         File docRoot = store.projectDir(project);
+        boolean hasPhp = path.toLowerCase().endsWith(".php");
+        for (String f : files) {
+            if (f.toLowerCase().endsWith(".php")) hasPhp = true;
+        }
 
+        ServerHost.Config config;
         if (isNodeEntry(path)) {
             if (node == null) {
                 needRuntime("Node.js");
                 return;
             }
-            String script = path;
-            startRuntime(runtimes.home("node"), docRoot,
-                    port -> Arrays.asList(node.getAbsolutePath(), script),
-                    new HashMap<>(), "");
+            config = ServerHost.Config.node(docRoot, node, runtimes.home("node"), path);
+            loadPath = "";
         } else if (hasPhp && php != null) {
-            Map<String, String> env = new HashMap<>();
-            env.put("PHPRC", runtimes.home("php").getAbsolutePath());
-            String target = path;
-            startRuntime(runtimes.home("php"), docRoot,
-                    port -> Arrays.asList(php.getAbsolutePath(), "-S", "127.0.0.1:" + port,
-                            "-t", docRoot.getAbsolutePath()),
-                    env, target);
+            config = ServerHost.Config.php(docRoot, php, runtimes.home("php"));
+            loadPath = path;
         } else if (path.toLowerCase().endsWith(".php")) {
             needRuntime("PHP");
+            return;
         } else {
-            staticServer = new LocalServer(store.projectDir(project));
-            try {
-                load(staticServer.start(), path);
-            } catch (IOException e) {
-                Toast.makeText(this, "Cannot start preview server", Toast.LENGTH_LONG).show();
-                finish();
-            }
+            config = ServerHost.Config.staticSite(docRoot);
+            loadPath = path;
+        }
+
+        SharedPreferences prefs = getSharedPreferences("hexcoder", MODE_PRIVATE);
+        urlText.setText("Starting server…");
+        ServerHost.attach(this);
+        ServerHost.start(this, config, prefs.getInt("server_port", 8080),
+                prefs.getBoolean("server_lan", false));
+    }
+
+    // ---------- ServerHost.Listener ----------
+
+    @Override
+    public void onReady(String baseUrl) {
+        web.loadUrl(baseUrl + "/" + loadPath);
+        String lan = ServerHost.lanUrl();
+        if (lan != null) {
+            String full = lan + "/" + loadPath;
+            lanText.setText("Wi-Fi: " + full + "  (tap to copy)");
+            lanText.setTag(full);
+            lanText.setVisibility(View.VISIBLE);
+        } else {
+            lanText.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onError(String message) {
+        urlText.setText("Server not running");
+        appendLog(message, true);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    public void onLog(String line) {
+        appendLog(line, false);
+    }
+
+    // ---------- helpers ----------
+
+    private void showUrl(String url) {
+        if (url == null || !url.startsWith("http")) return;
+        currentUrl = url;
+        urlText.setText(url);
+    }
+
+    private void copy(String text) {
+        if (text == null || text.isEmpty() || text.equals("null")) return;
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("url", text));
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openInBrowser() {
+        if (currentUrl.isEmpty()) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -131,31 +208,6 @@ public class PreviewActivity extends AppCompatActivity {
         Toast.makeText(this, "Install the " + name + " runtime first", Toast.LENGTH_LONG).show();
         startActivity(new Intent(this, RuntimesActivity.class));
         finish();
-    }
-
-    private void startRuntime(File home, File docRoot, RuntimeProcess.CommandBuilder command,
-                              Map<String, String> env, String path) {
-        runtimeProcess = new RuntimeProcess();
-        appendLog("Starting server…", false);
-        new Thread(() -> {
-            try {
-                int port = runtimeProcess.start(home, docRoot, command, env,
-                        line -> runOnUiThread(() -> appendLog(line, false)));
-                runOnUiThread(() -> {
-                    if (!destroyed) load(port, path);
-                });
-            } catch (IOException e) {
-                runOnUiThread(() -> {
-                    if (destroyed) return;
-                    Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
-                    appendLog(String.valueOf(e.getMessage()), true);
-                });
-            }
-        }, "hexcoder-php-start").start();
-    }
-
-    private void load(int port, String path) {
-        web.loadUrl("http://127.0.0.1:" + port + "/" + path);
     }
 
     private static String findEntry(List<String> files) {
@@ -202,9 +254,7 @@ public class PreviewActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        destroyed = true;
+        ServerHost.detach(this);
         if (web != null) web.destroy();
-        if (staticServer != null) staticServer.stop();
-        if (runtimeProcess != null) runtimeProcess.stop();
     }
 }

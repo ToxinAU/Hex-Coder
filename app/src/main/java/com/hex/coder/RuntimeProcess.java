@@ -16,21 +16,20 @@ import java.util.function.Consumer;
 public final class RuntimeProcess {
 
     public interface CommandBuilder {
-        /** Full command line (executable first) for the chosen port. */
-        List<String> build(int port);
+        /** Full command line (executable first) for the chosen port and host address. */
+        List<String> build(int port, String host);
     }
 
     private Process process;
 
     /** Returns the port once the server accepts connections. Blocks, so call off the UI thread. */
-    public int start(File home, File workDir, CommandBuilder command, Map<String, String> extraEnv,
-                     Consumer<String> log) throws IOException {
-        int port;
-        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
-            port = probe.getLocalPort();
-        }
+    public int start(File home, File workDir, int preferredPort, boolean lan, CommandBuilder command,
+                     Map<String, String> extraEnv, Consumer<String> log) throws IOException {
+        InetAddress address = lan ? null : InetAddress.getByName("127.0.0.1");
+        int port = pickPort(preferredPort, address);
+        String host = lan ? "0.0.0.0" : "127.0.0.1";
 
-        ProcessBuilder pb = new ProcessBuilder(command.build(port));
+        ProcessBuilder pb = new ProcessBuilder(command.build(port, host));
         pb.directory(workDir);
         pb.redirectErrorStream(true);
         Map<String, String> env = pb.environment();
@@ -39,7 +38,7 @@ public final class RuntimeProcess {
         env.put("LD_LIBRARY_PATH", old == null || old.isEmpty() ? libs : libs + ":" + old);
         env.putAll(extraEnv);
         env.put("PORT", String.valueOf(port));
-        env.put("HOST", "127.0.0.1");
+        env.put("HOST", host);
         process = pb.start();
 
         Process p = process;
@@ -71,6 +70,24 @@ public final class RuntimeProcess {
         }
         stop();
         throw new IOException("The server did not start. Check the console for details.");
+    }
+
+    /** The preferred port if it is free, otherwise any free port. */
+    private static int pickPort(int preferred, InetAddress address) throws IOException {
+        if (preferred > 0) {
+            try (ServerSocket probe = new ServerSocket()) {
+                probe.setReuseAddress(true);
+                probe.bind(address == null ? new InetSocketAddress(preferred)
+                        : new InetSocketAddress(address, preferred));
+                return preferred;
+            } catch (IOException busy) {
+                // fall through to a random port
+            }
+        }
+        try (ServerSocket probe = new ServerSocket()) {
+            probe.bind(address == null ? new InetSocketAddress(0) : new InetSocketAddress(address, 0));
+            return probe.getLocalPort();
+        }
     }
 
     public void stop() {

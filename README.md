@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v1.3: preview URL with copy / browser / Wi-Fi sharing, background server; the AI keeps working with the screen off.
+
 v1.2: run Python scripts with a live console (needs the Python runtime).
 
 v1.1: Agent mode, the AI edits your project files itself (with Undo).

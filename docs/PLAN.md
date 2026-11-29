@@ -37,6 +37,18 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Preview server and background work (v1.3)
+
+- The preview shows its address (copy, open in the phone's browser, stop). The server keeps
+  running in the background with a notification until stopped, on a fixed port (Settings,
+  default 8080, falls back to a free one). "Share the preview on my Wi-Fi" also lists a
+  Wi-Fi address for other devices.
+- While the AI is working a foreground service with wake and Wi-Fi locks keeps the request
+  alive when the screen is off or the app is closed. Replies are checkpointed to the chat
+  every few seconds. If the connection breaks, completed code blocks and edits are still saved
+  (agent mode) and the app asks the AI to continue, up to 3 times. Rotating the phone no
+  longer cancels a running reply.
+
 ## Agent mode (v1.1)
 
 A chip above the input turns Agent on. The AI then creates, edits and deletes project files

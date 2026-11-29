@@ -1,6 +1,7 @@
 package com.hex.coder;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.AdapterView;
@@ -11,6 +12,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 
 import com.hex.coder.ai.Providers;
 
@@ -25,6 +27,9 @@ public class SettingsActivity extends AppCompatActivity {
     private EditText etKey;
     private EditText etModel;
     private View btnRemove;
+    private EditText etPort;
+    private SwitchCompat swLan;
+    private SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,6 +42,11 @@ public class SettingsActivity extends AppCompatActivity {
         etKey = findViewById(R.id.etKey);
         etModel = findViewById(R.id.etModel);
         btnRemove = findViewById(R.id.btnRemoveProvider);
+        etPort = findViewById(R.id.etPort);
+        swLan = findViewById(R.id.swLan);
+        prefs = getSharedPreferences("hexcoder", MODE_PRIVATE);
+        etPort.setText(String.valueOf(prefs.getInt("server_port", 8080)));
+        swLan.setChecked(prefs.getBoolean("server_lan", false));
 
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -89,6 +99,17 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, "Enter a model name", Toast.LENGTH_SHORT).show();
             return;
         }
+        int port;
+        try {
+            port = Integer.parseInt(etPort.getText().toString().trim());
+        } catch (NumberFormatException e) {
+            port = 0;
+        }
+        if (port < 1024 || port > 65535) {
+            Toast.makeText(this, "Port must be between 1024 and 65535", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        prefs.edit().putInt("server_port", port).putBoolean("server_lan", swLan.isChecked()).apply();
         store.save(info.id, etKey.getText().toString().trim(), model);
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         finish();

@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -28,13 +29,37 @@ public final class LocalServer {
         this.root = root;
     }
 
-    /** Starts listening on a free port and returns it. */
-    public int start() throws IOException {
-        socket = new ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"));
+    /**
+     * Starts listening and returns the port. Tries the preferred port first and falls back to a
+     * free one. With lan the server is reachable from other devices on the same network.
+     */
+    public int start(int preferredPort, boolean lan) throws IOException {
+        InetAddress address = lan ? null : InetAddress.getByName("127.0.0.1");
+        ServerSocket bound = null;
+        if (preferredPort > 0) {
+            try {
+                bound = bind(preferredPort, address);
+            } catch (IOException busy) {
+                bound = null;
+            }
+        }
+        socket = bound != null ? bound : bind(0, address);
         Thread thread = new Thread(this::acceptLoop, "hexcoder-http");
         thread.setDaemon(true);
         thread.start();
         return socket.getLocalPort();
+    }
+
+    private static ServerSocket bind(int port, InetAddress address) throws IOException {
+        ServerSocket s = new ServerSocket();
+        try {
+            s.setReuseAddress(true);
+            s.bind(address == null ? new InetSocketAddress(port) : new InetSocketAddress(address, port), 32);
+        } catch (IOException e) {
+            s.close();
+            throw e;
+        }
+        return s;
     }
 
     public void stop() {

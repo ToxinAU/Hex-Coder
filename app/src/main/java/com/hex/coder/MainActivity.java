@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
@@ -67,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
                     + "Afterwards describe what you changed in one or two short sentences.";
     private static final int CONTEXT_CHARS = 40000;
     private static final int MAX_AUTO_READS = 3;
+    private static final int MAX_RESUMES = 3;
     private static final int MAX_READ_CHARS = 60000;
     private static final Pattern READ_LINE = Pattern.compile("^@read\\s+(\\S.*)$");
 
@@ -90,6 +93,9 @@ public class MainActivity extends AppCompatActivity {
     private AiProvider provider;
     private Reply active;
     private boolean busy;
+    private int resumes;
+    private long lastCheckpoint;
+    private final Handler retryHandler = new Handler(Looper.getMainLooper());
     private int autoReads;
     private String lastUserPrompt = "";
     private ChatStore chats;
@@ -235,8 +241,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void stop() {
+        retryHandler.removeCallbacksAndMessages(null);
         if (provider != null) provider.cancel();
-        if (active != null) active.finish(null);
+        if (active != null) {
+            active.finish(null);
+        } else if (busy) {
+            setBusy(false);
+        }
     }
 
     private void send() {
@@ -260,6 +271,7 @@ public class MainActivity extends AppCompatActivity {
         emptyState.setVisibility(View.GONE);
         input.setText("");
         autoReads = 0;
+        resumes = 0;
         lastUserPrompt = text;
         history.add(new Message("user", text));
         if (chatId == null) chatId = String.valueOf(System.currentTimeMillis());
@@ -269,17 +281,27 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveChat() {
+        saveChat(null);
+    }
+
+    /** Saves the chat. partial is an unfinished AI reply, kept as a checkpoint. */
+    private void saveChat(String partial) {
         if (chatId == null || history.isEmpty()) return;
         String title = "Chat";
         for (Message m : history) {
-            if (m.role.equals("user") && !m.content.startsWith("Requested files:\n")) {
+            if (m.role.equals("user") && !isInternal(m.content)) {
                 title = m.content.replace('\n', ' ').trim();
                 break;
             }
         }
         if (title.length() > 60) title = title.substring(0, 60) + "…";
+        List<Message> toSave = history;
+        if (partial != null && !partial.isEmpty()) {
+            toSave = new ArrayList<>(history);
+            toSave.add(new Message("assistant", partial));
+        }
         try {
-            chats.save(chatId, title, history);
+            chats.save(chatId, title, toSave);
         } catch (IOException | JSONException e) {
             // history is a convenience, never block the chat on it
         }
@@ -300,7 +322,7 @@ public class MainActivity extends AppCompatActivity {
         emptyState.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
         for (Message m : history) {
             if (m.role.equals("user")) {
-                if (m.content.startsWith("Requested files:\n")) continue;
+                if (isInternal(m.content)) continue;
                 lastUserPrompt = m.content;
                 messages.addView(newBubble(m.content, true), bubbleParams(true));
             } else {
@@ -387,6 +409,11 @@ public class MainActivity extends AppCompatActivity {
             if (finished) return;
             buffer.append(token);
             view.setText(buffer);
+            long now = System.currentTimeMillis();
+            if (now - lastCheckpoint > 3000) {
+                lastCheckpoint = now;
+                saveChat(buffer.toString());
+            }
             scrollToBottom();
         }
 
@@ -404,12 +431,12 @@ public class MainActivity extends AppCompatActivity {
             if (finished) return;
             finished = true;
             if (active == this) active = null;
+            boolean cutOff = error != null;
             if (buffer.length() > 0) {
-                history.add(new Message("assistant", buffer.toString()));
-                if (error != null) {
-                    view.append("\n\n[" + error + "]");
-                } else {
-                    List<String> reads = parseReads(buffer.toString());
+                String text = buffer.toString();
+                history.add(new Message("assistant", text));
+                if (!cutOff) {
+                    List<String> reads = parseReads(text);
                     if (reads != null && autoReads < MAX_AUTO_READS) {
                         autoReads++;
                         view.setText("Reading " + String.join(", ", reads) + "…");
@@ -418,13 +445,19 @@ public class MainActivity extends AppCompatActivity {
                         startStream("");
                         return;
                     }
-                    renderReply(view, buffer.toString());
-                    if (agent && runAgent(buffer.toString())) return;
                 }
+                renderReply(view, text);
+                if (cutOff) {
+                    messages.addView(newBubble(friendlyError(error), false), bubbleParams(false));
+                }
+                // Keep everything that was completed, even if the connection broke half way.
+                if (agent && runAgent(text)) return;
+                if (cutOff && resumeAfterCutOff(error)) return;
             } else {
+                if (cutOff && retryEmpty(this, error)) return;
                 // Nothing was produced: drop the question so it can be retried.
                 history.remove(history.size() - 1);
-                if (error != null) {
+                if (cutOff) {
                     view.setText(friendlyError(error));
                     if (!prompt.isEmpty()) input.setText(prompt);
                 } else {
@@ -434,6 +467,38 @@ public class MainActivity extends AppCompatActivity {
             saveChat();
             setBusy(false);
         }
+    }
+
+    private static boolean isRetryable(String error) {
+        return !error.startsWith("HTTP 4");
+    }
+
+    /** True for messages the app sends on its own, which are not shown as chat bubbles. */
+    private static boolean isInternal(String content) {
+        return content.startsWith("Requested files:\n")
+                || content.startsWith("Some of your changes could not be applied")
+                || content.startsWith("Your previous reply was cut off");
+    }
+
+    /** The connection broke before any text arrived: try again in a moment. */
+    private boolean retryEmpty(Reply reply, String error) {
+        if (!isRetryable(error) || resumes >= MAX_RESUMES) return false;
+        resumes++;
+        messages.removeView(reply.view);
+        String prompt = reply.prompt;
+        retryHandler.postDelayed(() -> startStream(prompt), 3000);
+        return true;
+    }
+
+    /** The connection broke mid-reply: ask the AI to continue where it stopped. */
+    private boolean resumeAfterCutOff(String error) {
+        if (!isRetryable(error) || resumes >= MAX_RESUMES) return false;
+        resumes++;
+        history.add(new Message("user", "Your previous reply was cut off by a connection problem. "
+                + "Continue exactly where you stopped. Do not repeat anything that is already complete."));
+        saveChat();
+        retryHandler.postDelayed(() -> startStream(""), 3000);
+        return true;
     }
 
     /** Replaces the streaming bubble with formatted prose bubbles and code cards. */
@@ -720,7 +785,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (provider != null) provider.cancel();
+        // A running reply keeps going in the background and is saved when it finishes.
+        if (!busy) {
+            retryHandler.removeCallbacksAndMessages(null);
+            if (provider != null) provider.cancel();
+        }
     }
 
     /** Applies the AI's file changes in agent mode. Returns true if it started a retry. */
@@ -795,6 +864,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setBusy(boolean value) {
+        if (value && !busy) WorkService.start(getApplicationContext());
+        if (!value && busy) WorkService.stop(getApplicationContext());
         busy = value;
         sendButton.setImageResource(value ? R.drawable.ic_stop : R.drawable.ic_send);
         sendButton.setContentDescription(value ? "Stop" : "Send");
