@@ -3,9 +3,19 @@ package com.hex.coder.ai;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+
+import javax.net.ssl.SSLException;
 
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
@@ -18,8 +28,8 @@ import okio.BufferedSource;
 abstract class SseProvider implements AiProvider {
 
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
+            .connectTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
             .build();
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -46,7 +56,7 @@ abstract class SseProvider implements AiProvider {
         c.enqueue(new okhttp3.Callback() {
             @Override
             public void onFailure(Call c, IOException e) {
-                if (!c.isCanceled()) postError(cb, e.getMessage());
+                if (!c.isCanceled()) postError(cb, describe(e));
             }
 
             @Override
@@ -54,8 +64,7 @@ abstract class SseProvider implements AiProvider {
                 try (ResponseBody body = response.body()) {
                     if (!response.isSuccessful()) {
                         String text = body != null ? body.string() : "";
-                        if (text.length() > 400) text = text.substring(0, 400);
-                        postError(cb, "HTTP " + response.code() + " " + text);
+                        postError(cb, "HTTP " + response.code() + ": " + errorMessage(text));
                         return;
                     }
                     if (body == null) {
@@ -75,7 +84,7 @@ abstract class SseProvider implements AiProvider {
                     }
                     main.post(cb::onDone);
                 } catch (Exception e) {
-                    if (!c.isCanceled()) postError(cb, e.getMessage());
+                    if (!c.isCanceled()) postError(cb, describe(e));
                 }
             }
         });
@@ -85,6 +94,47 @@ abstract class SseProvider implements AiProvider {
     public void cancel() {
         Call c = call;
         if (c != null) c.cancel();
+    }
+
+    /** Turns a network exception into a sentence a person can act on. */
+    private static String describe(Exception e) {
+        if (e instanceof SocketTimeoutException) {
+            return "The request timed out. Check your internet connection or VPN and try again.";
+        }
+        if (e instanceof UnknownHostException) {
+            return "Cannot reach the server. Check your internet connection and the provider URL.";
+        }
+        if (e instanceof ConnectException) {
+            return "Could not connect to the server. Check the provider URL and your connection.";
+        }
+        if (e instanceof SSLException) {
+            return "The secure connection failed. Check the URL and your phone's date and time.";
+        }
+        String message = e.getMessage();
+        return message == null || message.isEmpty() ? e.getClass().getSimpleName() : message;
+    }
+
+    /** Pulls the readable message out of a JSON error body (OpenAI, Gemini, Anthropic styles). */
+    private static String errorMessage(String body) {
+        try {
+            Object parsed = new JSONTokener(body).nextValue();
+            JSONObject obj = null;
+            if (parsed instanceof JSONArray && ((JSONArray) parsed).length() > 0) {
+                obj = ((JSONArray) parsed).optJSONObject(0);
+            } else if (parsed instanceof JSONObject) {
+                obj = (JSONObject) parsed;
+            }
+            if (obj != null) {
+                JSONObject err = obj.optJSONObject("error");
+                if (err != null && !err.optString("message").isEmpty()) return err.optString("message");
+                if (!obj.optString("message").isEmpty()) return obj.optString("message");
+                if (obj.opt("error") instanceof String) return obj.getString("error");
+            }
+        } catch (JSONException ignored) {
+            // not JSON, use the text
+        }
+        String text = body.trim();
+        return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     private void postError(StreamCallback cb, String message) {

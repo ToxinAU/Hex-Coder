@@ -27,6 +27,7 @@ public class HistoryActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_history);
+        Ui.bindBack(this);
 
         store = new ChatStore(this);
         ListView list = findViewById(R.id.historyList);

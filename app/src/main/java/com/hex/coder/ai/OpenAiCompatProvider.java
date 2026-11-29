@@ -30,11 +30,11 @@ public final class OpenAiCompatProvider extends SseProvider {
                 .put("model", model)
                 .put("stream", true)
                 .put("messages", messages);
-        return new Request.Builder()
+        Request.Builder request = new Request.Builder()
                 .url(url)
-                .header("Authorization", "Bearer " + apiKey)
-                .post(RequestBody.create(body.toString(), MediaType.parse("application/json")))
-                .build();
+                .post(RequestBody.create(body.toString(), MediaType.parse("application/json")));
+        if (!apiKey.isEmpty()) request.header("Authorization", "Bearer " + apiKey);
+        return request.build();
     }
 
     @Override

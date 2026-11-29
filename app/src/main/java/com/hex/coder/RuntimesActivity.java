@@ -23,6 +23,7 @@ public class RuntimesActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_runtimes);
+        Ui.bindBack(this);
         manager = new RuntimeManager(this);
         list = findViewById(R.id.runtimeList);
         status = findViewById(R.id.status);
@@ -32,7 +33,8 @@ public class RuntimesActivity extends AppCompatActivity {
             @Override
             public void onResult(List<RuntimeManager.Info> runtimes) {
                 status.setText(runtimes.isEmpty()
-                        ? "No runtimes are published for this device yet." : "");
+                        ? "No runtimes are published yet. On GitHub open Actions, choose \"Build runtimes\" "
+                                + "and tap Run workflow, then come back here." : "");
                 for (RuntimeManager.Info info : runtimes) addRow(info);
             }
 

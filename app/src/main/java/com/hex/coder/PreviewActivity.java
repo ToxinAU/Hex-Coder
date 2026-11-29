@@ -42,6 +42,7 @@ public class PreviewActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_preview);
+        Ui.bindBack(this);
 
         ProjectStore store = new ProjectStore(this);
         String project = store.current();

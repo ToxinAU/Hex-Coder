@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Cleartext is allowed only for the on-device preview server. -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
+    <!-- Cleartext is allowed so the preview can call local servers and custom providers can
+         point at a server on your own network. The built-in providers always use https. -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

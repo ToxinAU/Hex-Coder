@@ -8,71 +8,59 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="56dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="8dp">
+        android:paddingEnd="4dp">
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Hex Coder"
-            android:textColor="@color/text"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hex Coder"
+                android:textColor="@color/text"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/projectLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageButton
             android:id="@+id/btnNew"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:padding="8dp"
-            android:text="New"
-            android:textColor="@color/accent"
-            android:textSize="15sp" />
+            style="@style/IconButton"
+            android:contentDescription="New chat"
+            android:src="@drawable/ic_add" />
 
-        <TextView
+        <ImageButton
             android:id="@+id/btnFiles"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:padding="8dp"
-            android:text="Files"
-            android:textColor="@color/accent"
-            android:textSize="15sp" />
+            style="@style/IconButton"
+            android:contentDescription="Files"
+            android:src="@drawable/ic_folder" />
 
-        <TextView
+        <ImageButton
             android:id="@+id/btnMore"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:padding="8dp"
-            android:text="More"
-            android:textColor="@color/accent"
-            android:textSize="15sp" />
+            style="@style/IconButton"
+            android:contentDescription="More"
+            android:src="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/divider" />
-
-    <TextView
-        android:id="@+id/projectLabel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingStart="16dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -132,29 +120,38 @@
         android:layout_height="wrap_content"
         android:gravity="bottom"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
 
         <EditText
             android:id="@+id/input"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/input_bg"
+            android:background="@drawable/input_bar_bg"
             android:hint="Describe what to build…"
             android:imeOptions="flagNoExtractUi"
             android:inputType="textMultiLine|textCapSentences"
             android:maxLines="6"
             android:minHeight="48dp"
-            android:padding="12dp"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="12dp"
             android:textColor="@color/text"
             android:textColorHint="@color/text_secondary"
             android:textSize="15sp" />
 
-        <com.google.android.material.button.MaterialButton
+        <ImageButton
             android:id="@+id/btnSend"
-            android:layout_width="wrap_content"
+            android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
-            android:text="Send" />
+            android:background="@drawable/send_bg"
+            android:contentDescription="Send"
+            android:scaleType="center"
+            android:src="@drawable/ic_send" />
     </LinearLayout>
 </LinearLayout>

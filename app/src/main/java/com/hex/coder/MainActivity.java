@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
@@ -71,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
     private ScrollView scroll;
     private View emptyState;
     private EditText input;
-    private MaterialButton sendButton;
+    private ImageButton sendButton;
     private SecureStore store;
     private ProjectStore projects;
     private TextView projectLabel;
@@ -184,9 +185,15 @@ public class MainActivity extends AppCompatActivity {
         if (text.isEmpty()) return;
 
         String providerId = store.getProvider();
+        Providers.Info chosen = Providers.get(providerId, store.customProviders());
         String key = store.getKey(providerId);
-        if (key.isEmpty()) {
+        if (key.isEmpty() && !chosen.custom) {
             Toast.makeText(this, "Add your API key first", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, SettingsActivity.class));
+            return;
+        }
+        if (store.getModel(providerId, chosen.defaultModel).isEmpty()) {
+            Toast.makeText(this, "Set a model name first", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(this, SettingsActivity.class));
             return;
         }
@@ -254,7 +261,7 @@ public class MainActivity extends AppCompatActivity {
     /** Sends the current history to the AI and streams the reply into a new bubble. */
     private void startStream(String prompt) {
         String providerId = store.getProvider();
-        Providers.Info info = Providers.get(providerId);
+        Providers.Info info = Providers.get(providerId, store.customProviders());
         String key = store.getKey(providerId);
         String model = store.getModel(providerId, info.defaultModel);
 
@@ -588,17 +595,25 @@ public class MainActivity extends AppCompatActivity {
                 || leaf.equals("server.js") || leaf.equals("app.js") || leaf.equals("index.js");
     }
 
+    /** Turns "HTTP 400: message" into advice plus the provider's own message. */
     private static String friendlyError(String error) {
+        if (!error.startsWith("HTTP ")) return error;
+        String detail = error.contains(": ") ? error.substring(error.indexOf(": ") + 2) : error;
         if (error.startsWith("HTTP 401") || error.startsWith("HTTP 403")) {
-            return "The API key was rejected. Check it in More, Settings.\n\n" + error;
+            return "The API key was rejected. Check it in More, Settings.\n\n" + detail;
         }
         if (error.startsWith("HTTP 404")) {
-            return "Model or endpoint not found. Check the model name in More, Settings.\n\n" + error;
+            return "Model or endpoint not found. Check the model name and URL in More, Settings.\n\n"
+                    + detail;
         }
         if (error.startsWith("HTTP 429")) {
-            return "Rate limit or quota reached. Wait a moment or check your plan.\n\n" + error;
+            return "Rate limit or quota reached. Wait a moment or check your plan.\n\n" + detail;
         }
-        return "Error: " + error;
+        if (error.startsWith("HTTP 400")) {
+            return "The provider rejected this request. A different model may fix it "
+                    + "(More, Settings).\n\n" + detail;
+        }
+        return error;
     }
 
     private static String guessName(String lang) {
@@ -655,7 +670,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void setBusy(boolean value) {
         busy = value;
-        sendButton.setText(value ? "Stop" : "Send");
+        sendButton.setImageResource(value ? R.drawable.ic_stop : R.drawable.ic_send);
+        sendButton.setContentDescription(value ? "Stop" : "Send");
     }
 
     private TextView newBubble(CharSequence text, boolean user) {

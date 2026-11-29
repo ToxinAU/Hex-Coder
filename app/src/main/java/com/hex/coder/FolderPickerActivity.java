@@ -33,6 +33,7 @@ public class FolderPickerActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_folder_picker);
+        Ui.bindBack(this);
 
         storageRoot = Environment.getExternalStorageDirectory();
         current = storageRoot;

@@ -3,14 +3,43 @@ package com.hex.coder;
 import android.content.Context;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 
 import androidx.appcompat.app.AlertDialog;
 
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 final class Dialogs {
 
     private Dialogs() {
+    }
+
+    /** Shows a dialog with two text fields; both must be filled in. */
+    static void prompt2(Context context, String title, String hint1, String hint2,
+                        BiConsumer<String, String> onOk) {
+        EditText first = new EditText(context);
+        first.setHint(hint1);
+        first.setSingleLine(true);
+        EditText second = new EditText(context);
+        second.setHint(hint2);
+        second.setSingleLine(true);
+        int pad = Math.round(20 * context.getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(first);
+        box.addView(second);
+        new AlertDialog.Builder(context)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("Add", (d, w) -> {
+                    String a = first.getText().toString().trim();
+                    String b = second.getText().toString().trim();
+                    if (!a.isEmpty() && !b.isEmpty()) onOk.accept(a, b);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** Shows a dialog with one text field; calls onOk with the trimmed, non-empty text. */

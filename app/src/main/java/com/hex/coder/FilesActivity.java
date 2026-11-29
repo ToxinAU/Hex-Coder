@@ -49,6 +49,7 @@ public class FilesActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_files);
+        Ui.bindBack(this);
 
         store = new ProjectStore(this);
         projectName = findViewById(R.id.projectName);
@@ -72,6 +73,7 @@ public class FilesActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.btnProjects).setOnClickListener(v -> showProjects());
+        projectName.setOnClickListener(v -> showProjects());
         findViewById(R.id.btnNewFile).setOnClickListener(v -> newFile());
         findViewById(R.id.btnRun).setOnClickListener(
                 v -> startActivity(new Intent(this, PreviewActivity.class)));
