@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v1.1: Agent mode, the AI edits your project files itself (with Undo).
+
 v1.0: app icon, Node.js runtime support, clearer error messages.
 
 v0.9: chats are saved automatically (More, History); cleaner header and layout on tablets.

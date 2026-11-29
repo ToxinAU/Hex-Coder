@@ -3,6 +3,7 @@ package com.hex.coder;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
@@ -54,6 +55,16 @@ public class MainActivity extends AppCompatActivity {
                     + "If you need to see a file whose content is not included, reply with ONLY "
                     + "lines of the form '@read path/to/file' (one per line) and nothing else; the "
                     + "app will send you those files.";
+    private static final String AGENT_PROMPT =
+            "AGENT MODE is on: your file changes are applied to the project automatically. "
+                    + "Use only these forms. (1) Create or fully replace a file: a fenced code block "
+                    + "whose first line is a comment with the file path, containing the COMPLETE file. "
+                    + "(2) Change part of an existing file (preferred for small changes): a line "
+                    + "'@edit path/to/file', then '<<<<<<< SEARCH', the exact existing text (enough "
+                    + "lines to be unique), '=======', the new text, '>>>>>>> REPLACE'. Repeat the "
+                    + "@edit line for every change. (3) Delete a file: a line '@delete path/to/file'. "
+                    + "(4) To see a file that is not included: reply with only '@read path' lines. "
+                    + "Afterwards describe what you changed in one or two short sentences.";
     private static final int CONTEXT_CHARS = 40000;
     private static final int MAX_AUTO_READS = 3;
     private static final int MAX_READ_CHARS = 60000;
@@ -82,6 +93,10 @@ public class MainActivity extends AppCompatActivity {
     private int autoReads;
     private String lastUserPrompt = "";
     private ChatStore chats;
+    private SharedPreferences uiPrefs;
+    private boolean agent;
+    private TextView btnAgent;
+    private TextView agentHint;
     private String chatId;
 
     private final ActivityResultLauncher<Intent> historyLauncher =
@@ -105,6 +120,7 @@ public class MainActivity extends AppCompatActivity {
         store = new SecureStore(this);
         projects = new ProjectStore(this);
         chats = new ChatStore(this);
+        setupAgentChip();
 
         findViewById(R.id.btnNew).setOnClickListener(v -> newChat());
         findViewById(R.id.btnFiles).setOnClickListener(
@@ -144,6 +160,49 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         projectLabel.setText("Project: " + projects.current());
+        updateAgentChip();
+    }
+
+    private void setupAgentChip() {
+        uiPrefs = getSharedPreferences("hexcoder", MODE_PRIVATE);
+        agent = uiPrefs.getBoolean("agent", false);
+        btnAgent = findViewById(R.id.btnAgent);
+        agentHint = findViewById(R.id.agentHint);
+        btnAgent.setOnClickListener(v -> {
+            if (agent) {
+                setAgent(false);
+            } else if (uiPrefs.getBoolean("agent_seen", false)) {
+                setAgent(true);
+            } else {
+                new AlertDialog.Builder(this)
+                        .setTitle("Turn on Agent mode?")
+                        .setMessage("The AI will create, edit and delete files in the current "
+                                + "project (" + projects.current() + ") on its own. Every reply "
+                                + "shows what changed and has an Undo button.")
+                        .setPositiveButton("Turn on", (d, w) -> {
+                            uiPrefs.edit().putBoolean("agent_seen", true).apply();
+                            setAgent(true);
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+        });
+        updateAgentChip();
+    }
+
+    private void setAgent(boolean on) {
+        agent = on;
+        uiPrefs.edit().putBoolean("agent", on).apply();
+        updateAgentChip();
+    }
+
+    private void updateAgentChip() {
+        if (btnAgent == null) return;
+        btnAgent.setBackgroundResource(agent ? R.drawable.chip_on_bg : R.drawable.input_bg);
+        btnAgent.setTextColor(getColor(agent ? R.color.bubble_user_text : R.color.text));
+        btnAgent.setText(agent ? "Agent on" : "Agent off");
+        agentHint.setText(agent ? "Edits files in " + projects.current() + " automatically"
+                : "Turn on to let the AI edit your files");
     }
 
     private void buildSuggestions() {
@@ -272,7 +331,7 @@ public class MainActivity extends AppCompatActivity {
         active = new Reply(streaming, prompt);
         setBusy(true);
         provider = info.create();
-        String system = SYSTEM_PROMPT + "\n\n"
+        String system = SYSTEM_PROMPT + (agent ? " " + AGENT_PROMPT : "") + "\n\n"
                 + projects.snapshot(projects.current(), CONTEXT_CHARS, lastUserPrompt);
         provider.stream(new ArrayList<>(history), system, model, key, active);
     }
@@ -360,6 +419,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     renderReply(view, buffer.toString());
+                    if (agent && runAgent(buffer.toString())) return;
                 }
             } else {
                 // Nothing was produced: drop the question so it can be retried.
@@ -392,7 +452,10 @@ public class MainActivity extends AppCompatActivity {
                 messages.addView(newCodeCard(seg), index++, codeParams());
                 if (seg.name != null) named.add(seg);
             } else {
-                messages.addView(newBubble(format(seg.text), false), index++, bubbleParams(false));
+                String prose = AgentEngine.stripEdits(seg.text).trim();
+                if (!prose.isEmpty()) {
+                    messages.addView(newBubble(format(prose), false), index++, bubbleParams(false));
+                }
             }
         }
         if (named.size() > 1) {
@@ -423,14 +486,16 @@ public class MainActivity extends AppCompatActivity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(2), dp(4), 0);
 
+        boolean editBlock = seg.text.contains("<<<<<<< SEARCH");
         TextView label = new TextView(this);
-        label.setText(seg.name != null ? seg.name : (seg.lang.isEmpty() ? "code" : seg.lang));
+        label.setText(editBlock ? "edit" : seg.name != null ? seg.name
+                : (seg.lang.isEmpty() ? "code" : seg.lang));
         label.setTextSize(12);
         label.setTypeface(Typeface.MONOSPACE);
         label.setTextColor(getColor(R.color.text_secondary));
         header.addView(label, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (seg.name != null && isRunnable(seg.name)) {
+        if (!editBlock && seg.name != null && isRunnable(seg.name)) {
             header.addView(newAction("Run", v -> {
                 saveWithReview(Collections.singletonList(new Change(seg.name, seg.text)), () -> {
                     Intent intent = new Intent(this, PreviewActivity.class);
@@ -440,7 +505,7 @@ public class MainActivity extends AppCompatActivity {
             }));
         }
         header.addView(newAction("Copy", v -> copyCode(seg.text)));
-        header.addView(newAction("Save", v -> saveCode(seg)));
+        if (!editBlock) header.addView(newAction("Save", v -> saveCode(seg)));
         card.addView(header);
 
         TextView code = new TextView(this);
@@ -666,6 +731,81 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (provider != null) provider.cancel();
+    }
+
+    /** Applies the AI's file changes in agent mode. Returns true if it started a retry. */
+    private boolean runAgent(String reply) {
+        List<AgentEngine.Op> ops = AgentEngine.parse(reply);
+        if (ops.isEmpty()) return false;
+        String project = projects.current();
+        AgentEngine.Result result = AgentEngine.apply(projects, project, ops);
+        messages.addView(newAgentCard(project, result), codeParams());
+        scrollToBottom();
+        if (!result.failed.isEmpty() && autoReads < MAX_AUTO_READS) {
+            autoReads++;
+            history.add(new Message("user", AgentEngine.failureReport(projects, project, result)));
+            saveChat();
+            startStream("");
+            return true;
+        }
+        return false;
+    }
+
+    private View newAgentCard(String project, AgentEngine.Result result) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.code_card);
+        card.setPadding(dp(12), dp(10), dp(12), dp(4));
+
+        TextView title = new TextView(this);
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(getColor(R.color.text));
+        String summary = result.done.size() + " change" + (result.done.size() == 1 ? "" : "s");
+        if (!result.failed.isEmpty()) summary += ", " + result.failed.size() + " failed";
+        title.setText("Agent  \u2022  " + summary);
+        card.addView(title);
+
+        for (String line : result.done) card.addView(agentLine("\u2713 " + line, R.color.text_secondary));
+        for (String line : result.failed) card.addView(agentLine("\u2717 " + line, R.color.danger));
+
+        String runPath = null;
+        for (String path : result.touched) {
+            if (isRunnable(path)) {
+                runPath = path;
+                break;
+            }
+        }
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, dp(4), 0, 0);
+        if (!result.undo.isEmpty()) {
+            actions.addView(newAction("Undo", v -> {
+                result.undo.restore(projects, project);
+                title.setText("Agent  \u2022  changes undone");
+                card.removeView(actions);
+                Toast.makeText(this, "Changes undone", Toast.LENGTH_SHORT).show();
+            }));
+        }
+        if (runPath != null) {
+            String path = runPath;
+            actions.addView(newAction("Run", v -> {
+                Intent intent = new Intent(this, PreviewActivity.class);
+                intent.putExtra(PreviewActivity.EXTRA_PATH, path);
+                startActivity(intent);
+            }));
+        }
+        if (actions.getChildCount() > 0) card.addView(actions);
+        return card;
+    }
+
+    private TextView agentLine(String text, int colorRes) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13);
+        tv.setTextColor(getColor(colorRes));
+        tv.setPadding(0, dp(3), 0, 0);
+        return tv;
     }
 
     private void setBusy(boolean value) {

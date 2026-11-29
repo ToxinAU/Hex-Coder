@@ -17,4 +17,5 @@
     <color name="syn_attr">#7CC4FF</color>
     <color name="diff_add_bg">#3322C55E</color>
     <color name="diff_del_bg">#33F87171</color>
+    <color name="danger">#F87171</color>
 </resources>

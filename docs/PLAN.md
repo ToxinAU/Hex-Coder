@@ -37,6 +37,15 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Agent mode (v1.1)
+
+A chip above the input turns Agent on. The AI then creates, edits and deletes project files
+by itself: full files (fenced block with the path in the first line), `@edit path` with a
+SEARCH / REPLACE block for small changes, `@delete path`, and `@read path` to look at files.
+Every reply gets a card listing what changed, with Undo and Run. If an edit cannot be applied
+(text not found or not unique) the app tells the AI and lets it retry, up to 3 rounds.
+Hidden files and paths outside the project are never touched.
+
 ## Chat history (v0.9)
 
 Chats are saved automatically as JSON in the app's private storage. More, History reopens
