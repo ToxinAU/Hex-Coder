@@ -2,14 +2,19 @@ package com.hex.coder;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Build;
 import android.widget.ArrayAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +25,25 @@ public class FilesActivity extends AppCompatActivity {
     private TextView projectName;
     private ArrayAdapter<String> adapter;
     private final List<String> files = new ArrayList<>();
+
+    private final ActivityResultLauncher<android.content.Intent> folderPicker =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
+                String path = result.getData().getStringExtra(FolderPickerActivity.EXTRA_PATH);
+                if (path != null) {
+                    store.addExternal(new File(path));
+                    refresh();
+                }
+            });
+
+    private final ActivityResultLauncher<String[]> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), r -> {
+                if (StorageAccess.has(this)) {
+                    openFolder();
+                } else {
+                    toast("File access was not allowed");
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,6 +58,10 @@ public class FilesActivity extends AppCompatActivity {
         list.setEmptyView(findViewById(R.id.empty));
 
         list.setOnItemClickListener((parent, view, position, id) -> {
+            if (!ProjectStore.isTextFile(files.get(position))) {
+                toast("This file type cannot be edited here");
+                return;
+            }
             Intent intent = new Intent(this, EditorActivity.class);
             intent.putExtra(EditorActivity.EXTRA_PATH, files.get(position));
             startActivity(intent);
@@ -65,12 +93,15 @@ public class FilesActivity extends AppCompatActivity {
 
     private void showProjects() {
         List<String> projects = store.listProjects();
-        String[] items = new String[projects.size() + 1];
-        for (int i = 0; i < projects.size(); i++) items[i] = projects.get(i);
-        items[projects.size()] = "+ New project";
+        List<String> labels = new ArrayList<>();
+        for (String p : projects) labels.add(store.isExternal(p) ? p + "  (device folder)" : p);
+        labels.add("+ New project");
+        labels.add("+ Open folder from phone");
+        boolean canForget = store.isExternal(store.current());
+        if (canForget) labels.add("Remove current folder from list");
         new AlertDialog.Builder(this)
                 .setTitle("Projects")
-                .setItems(items, (d, which) -> {
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
                     if (which == projects.size()) {
                         Dialogs.prompt(this, "New project", "my-app", "", name -> {
                             if (!store.createProject(name)) {
@@ -78,12 +109,25 @@ public class FilesActivity extends AppCompatActivity {
                             }
                             refresh();
                         });
+                    } else if (which == projects.size() + 1) {
+                        openFolder();
+                    } else if (canForget && which == projects.size() + 2) {
+                        store.forgetExternal(store.current());
+                        refresh();
                     } else {
                         store.setCurrent(projects.get(which));
                         refresh();
                     }
                 })
                 .show();
+    }
+
+    private void openFolder() {
+        if (!StorageAccess.has(this)) {
+            StorageAccess.request(this, permissionLauncher);
+            return;
+        }
+        folderPicker.launch(new Intent(this, FolderPickerActivity.class));
     }
 
     private void newFile() {

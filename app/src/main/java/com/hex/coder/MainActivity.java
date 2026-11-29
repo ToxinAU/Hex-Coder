@@ -42,8 +42,14 @@ public class MainActivity extends AppCompatActivity {
                     + "HTML, CSS and JavaScript that runs without any build step. "
                     + "The user's project files are listed below. When you create or change a file, "
                     + "output the COMPLETE new content of that file in a fenced code block whose "
-                    + "first line is a comment with the file path. Never output partial files.";
-    private static final int CONTEXT_CHARS = 24000;
+                    + "first line is a comment with the file path. Never output partial files. "
+                    + "If you need to see a file whose content is not included, reply with ONLY "
+                    + "lines of the form '@read path/to/file' (one per line) and nothing else; the "
+                    + "app will send you those files.";
+    private static final int CONTEXT_CHARS = 40000;
+    private static final int MAX_AUTO_READS = 3;
+    private static final int MAX_READ_CHARS = 60000;
+    private static final Pattern READ_LINE = Pattern.compile("^@read\\s+(\\S.*)$");
 
     private static final String[] SUGGESTIONS = {
             "A todo app in HTML, CSS and JavaScript",
@@ -65,6 +71,8 @@ public class MainActivity extends AppCompatActivity {
     private AiProvider provider;
     private Reply active;
     private boolean busy;
+    private int autoReads;
+    private String lastUserPrompt = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -145,22 +153,67 @@ public class MainActivity extends AppCompatActivity {
             startActivity(new Intent(this, SettingsActivity.class));
             return;
         }
-        Providers.Info info = Providers.get(providerId);
-        String model = store.getModel(providerId, info.defaultModel);
 
         emptyState.setVisibility(View.GONE);
         input.setText("");
+        autoReads = 0;
+        lastUserPrompt = text;
         history.add(new Message("user", text));
         messages.addView(newBubble(text, true), bubbleParams(true));
+        startStream(text);
+    }
+
+    /** Sends the current history to the AI and streams the reply into a new bubble. */
+    private void startStream(String prompt) {
+        String providerId = store.getProvider();
+        Providers.Info info = Providers.get(providerId);
+        String key = store.getKey(providerId);
+        String model = store.getModel(providerId, info.defaultModel);
+
         TextView streaming = newBubble("…", false);
         messages.addView(streaming, bubbleParams(false));
         scrollToBottom();
 
-        active = new Reply(streaming, text);
+        active = new Reply(streaming, prompt);
         setBusy(true);
         provider = info.create();
-        String system = SYSTEM_PROMPT + "\n\n" + projects.snapshot(projects.current(), CONTEXT_CHARS);
+        String system = SYSTEM_PROMPT + "\n\n"
+                + projects.snapshot(projects.current(), CONTEXT_CHARS, lastUserPrompt);
         provider.stream(new ArrayList<>(history), system, model, key, active);
+    }
+
+    /** Returns the paths if the whole reply is a list of "@read path" lines, else null. */
+    private static List<String> parseReads(String reply) {
+        List<String> paths = new ArrayList<>();
+        for (String line : reply.trim().split("\\n")) {
+            Matcher m = READ_LINE.matcher(line.trim());
+            if (!m.matches()) return null;
+            paths.add(m.group(1).trim().replace("`", ""));
+            if (paths.size() > 8) break;
+        }
+        return paths.isEmpty() ? null : paths;
+    }
+
+    private String readFiles(List<String> paths) {
+        StringBuilder sb = new StringBuilder("Requested files:\n");
+        String project = projects.current();
+        for (String path : paths) {
+            sb.append("\n=== ").append(path).append(" ===\n");
+            if (!ProjectStore.validFileName(path)) {
+                sb.append("(invalid path)\n");
+                continue;
+            }
+            try {
+                String content = projects.read(project, path);
+                if (content.length() > MAX_READ_CHARS) {
+                    content = content.substring(0, MAX_READ_CHARS) + "\n(truncated)";
+                }
+                sb.append(content).append('\n');
+            } catch (IOException e) {
+                sb.append("(cannot read: ").append(e.getMessage()).append(")\n");
+            }
+        }
+        return sb.toString();
     }
 
     /** Collects one streamed assistant reply. While streaming it shows plain text. */
@@ -202,6 +255,14 @@ public class MainActivity extends AppCompatActivity {
                 if (error != null) {
                     view.append("\n\n[" + error + "]");
                 } else {
+                    List<String> reads = parseReads(buffer.toString());
+                    if (reads != null && autoReads < MAX_AUTO_READS) {
+                        autoReads++;
+                        view.setText("Reading " + String.join(", ", reads) + "…");
+                        history.add(new Message("user", readFiles(reads)));
+                        startStream("");
+                        return;
+                    }
                     renderReply(view, buffer.toString());
                 }
             } else {
@@ -209,7 +270,7 @@ public class MainActivity extends AppCompatActivity {
                 history.remove(history.size() - 1);
                 if (error != null) {
                     view.setText("Error: " + error);
-                    input.setText(prompt);
+                    if (!prompt.isEmpty()) input.setText(prompt);
                 } else {
                     view.setText("(no reply)");
                 }

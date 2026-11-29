@@ -28,3 +28,11 @@ downloaded after install (PHP, Node, ...).
 - Runtime binaries must be built for this app's package path (many Termux builds hardcode
   `/data/data/com.termux`).
 - Downloaded binaries must always be checked against a sha256 from the manifest.
+
+## Device folders and file access (v0.7)
+
+- Projects can be any folder on the phone: Files, Projects, "Open folder from phone".
+  Uses a built-in folder picker and the storage permission (All files access on Android 11+).
+- The AI gets the file list and the contents of text files (files named in your message first).
+  For files that did not fit, it can answer with `@read path` lines and the app sends them
+  automatically (up to 3 rounds per message).
