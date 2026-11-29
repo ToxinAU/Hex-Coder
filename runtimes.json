@@ -1,16 +1,1 @@
-{
-  "runtimes": [
-    {
-      "id": "php",
-      "name": "PHP",
-      "version": "8.3.0",
-      "abis": {
-        "arm64-v8a": {
-          "url": "https://github.com/ToxinAU/Hex-Coder/releases/download/runtimes/php-8.3-arm64.zip",
-          "sha256": "<sha256 of the zip>",
-          "entry": "bin/php"
-        }
-      }
-    }
-  ]
-}
+{"runtimes": []}
