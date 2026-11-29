@@ -46,12 +46,12 @@
             android:textSize="15sp" />
 
         <TextView
-            android:id="@+id/btnSettings"
+            android:id="@+id/btnMore"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackground"
             android:padding="8dp"
-            android:text="Settings"
+            android:text="More"
             android:textColor="@color/accent"
             android:textSize="15sp" />
     </LinearLayout>

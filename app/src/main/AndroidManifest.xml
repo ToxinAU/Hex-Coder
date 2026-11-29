@@ -28,6 +28,7 @@
         <activity android:name=".PreviewActivity" />
         <activity android:name=".RuntimesActivity" />
         <activity android:name=".FolderPickerActivity" />
+        <activity android:name=".HistoryActivity" />
         <activity
             android:name=".EditorActivity"
             android:windowSoftInputMode="adjustResize" />

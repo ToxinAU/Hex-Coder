@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v0.9: chats are saved automatically (More, History); cleaner header and layout on tablets.
+
 v0.8: diff review before an AI-written file overwrites yours; PHP runtime build workflow.
 
 v0.7: open any folder from your phone as a project; the AI can ask to read more files.

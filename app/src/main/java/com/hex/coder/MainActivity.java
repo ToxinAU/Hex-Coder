@@ -16,10 +16,13 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -27,6 +30,8 @@ import com.google.android.material.button.MaterialButton;
 import com.hex.coder.ai.AiProvider;
 import com.hex.coder.ai.Message;
 import com.hex.coder.ai.Providers;
+
+import org.json.JSONException;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -75,6 +80,15 @@ public class MainActivity extends AppCompatActivity {
     private boolean busy;
     private int autoReads;
     private String lastUserPrompt = "";
+    private ChatStore chats;
+    private String chatId;
+
+    private final ActivityResultLauncher<Intent> historyLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
+                String id = r.getData().getStringExtra(HistoryActivity.EXTRA_ID);
+                if (id != null) loadChat(id);
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,12 +103,32 @@ public class MainActivity extends AppCompatActivity {
         sendButton = findViewById(R.id.btnSend);
         store = new SecureStore(this);
         projects = new ProjectStore(this);
+        chats = new ChatStore(this);
 
         findViewById(R.id.btnNew).setOnClickListener(v -> newChat());
         findViewById(R.id.btnFiles).setOnClickListener(
                 v -> startActivity(new Intent(this, FilesActivity.class)));
-        findViewById(R.id.btnSettings).setOnClickListener(
-                v -> startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.btnMore).setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, v);
+            menu.getMenu().add(0, 1, 0, "History");
+            menu.getMenu().add(0, 2, 1, "Settings");
+            menu.getMenu().add(0, 3, 2, "Runtimes");
+            menu.setOnMenuItemClickListener(item -> {
+                switch (item.getItemId()) {
+                    case 1:
+                        historyLauncher.launch(new Intent(this, HistoryActivity.class));
+                        break;
+                    case 2:
+                        startActivity(new Intent(this, SettingsActivity.class));
+                        break;
+                    default:
+                        startActivity(new Intent(this, RuntimesActivity.class));
+                        break;
+                }
+                return true;
+            });
+            menu.show();
+        });
         sendButton.setOnClickListener(v -> {
             if (busy) {
                 stop();
@@ -134,6 +168,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void newChat() {
         stop();
+        chatId = null;
         history.clear();
         messages.removeAllViews();
         emptyState.setVisibility(View.VISIBLE);
@@ -161,8 +196,59 @@ public class MainActivity extends AppCompatActivity {
         autoReads = 0;
         lastUserPrompt = text;
         history.add(new Message("user", text));
+        if (chatId == null) chatId = String.valueOf(System.currentTimeMillis());
+        saveChat();
         messages.addView(newBubble(text, true), bubbleParams(true));
         startStream(text);
+    }
+
+    private void saveChat() {
+        if (chatId == null || history.isEmpty()) return;
+        String title = "Chat";
+        for (Message m : history) {
+            if (m.role.equals("user") && !m.content.startsWith("Requested files:\n")) {
+                title = m.content.replace('\n', ' ').trim();
+                break;
+            }
+        }
+        if (title.length() > 60) title = title.substring(0, 60) + "…";
+        try {
+            chats.save(chatId, title, history);
+        } catch (IOException | JSONException e) {
+            // history is a convenience, never block the chat on it
+        }
+    }
+
+    private void loadChat(String id) {
+        stop();
+        List<Message> loaded;
+        try {
+            loaded = chats.load(id);
+        } catch (IOException | JSONException e) {
+            Toast.makeText(this, "Could not open this chat", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        history.clear();
+        history.addAll(loaded);
+        messages.removeAllViews();
+        emptyState.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
+        for (Message m : history) {
+            if (m.role.equals("user")) {
+                if (m.content.startsWith("Requested files:\n")) continue;
+                lastUserPrompt = m.content;
+                messages.addView(newBubble(m.content, true), bubbleParams(true));
+            } else {
+                List<String> reads = parseReads(m.content);
+                if (reads != null) {
+                    messages.addView(newBubble("Reading " + String.join(", ", reads) + "…", false),
+                            bubbleParams(false));
+                } else {
+                    insertAssistant(m.content, messages.getChildCount());
+                }
+            }
+        }
+        chatId = id;
+        scrollToBottom();
     }
 
     /** Sends the current history to the AI and streams the reply into a new bubble. */
@@ -262,6 +348,7 @@ public class MainActivity extends AppCompatActivity {
                         autoReads++;
                         view.setText("Reading " + String.join(", ", reads) + "…");
                         history.add(new Message("user", readFiles(reads)));
+                        saveChat();
                         startStream("");
                         return;
                     }
@@ -277,6 +364,7 @@ public class MainActivity extends AppCompatActivity {
                     view.setText("(no reply)");
                 }
             }
+            saveChat();
             setBusy(false);
         }
     }
@@ -286,6 +374,11 @@ public class MainActivity extends AppCompatActivity {
         int index = messages.indexOfChild(streaming);
         if (index < 0) return;
         messages.removeViewAt(index);
+        insertAssistant(reply, index);
+    }
+
+    /** Adds prose bubbles and code cards for an assistant reply at the given position. */
+    private void insertAssistant(String reply, int index) {
         List<CodeBlocks.Segment> named = new ArrayList<>();
         for (CodeBlocks.Segment seg : CodeBlocks.split(reply)) {
             if (seg.isCode) {
@@ -559,7 +652,8 @@ public class MainActivity extends AppCompatActivity {
         tv.setTextColor(getColor(user ? R.color.bubble_user_text : R.color.text));
         tv.setBackgroundResource(user ? R.drawable.bubble_user : R.drawable.bubble_ai);
         tv.setPadding(dp(14), dp(10), dp(14), dp(10));
-        tv.setMaxWidth(dp(560));
+        tv.setMaxWidth(Math.min(dp(560),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.86f)));
         return tv;
     }
 
@@ -572,8 +666,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private LinearLayout.LayoutParams codeParams() {
+        int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(720));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.START;
         lp.topMargin = dp(8);
         return lp;
     }
