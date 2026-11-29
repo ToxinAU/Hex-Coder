@@ -43,3 +43,21 @@ How a runtime is used:
 
 - **PHP**: `php -S 127.0.0.1:<port> -t <project folder>`; the preview opens the page in the
   WebView and shows PHP's output in the console panel.
+
+## Building the PHP runtime automatically
+
+`tools/build_php_runtime.py` downloads Termux's aarch64 `php` package and the libraries it
+needs, bundles them as `php-arm64.zip` (`bin/php`, `lib/*.so`, `php.ini`) and writes the
+sha256 into `runtimes.json`. Termux binaries search `/data/data/com.termux/...` for libraries,
+but Android's linker also honours `LD_LIBRARY_PATH`, which the app sets to the runtime's
+`lib/` folder.
+
+Run it from GitHub: Actions, "Build PHP runtime", Run workflow. It uploads the zip to the
+`runtimes` release and commits the updated `runtimes.json`. The workflow is also kept as
+`docs/build-php-runtime.yml.example`.
+
+Status: written but not yet run. If it fails, the Actions log shows which package or library
+was missing.
+
+Licenses: PHP and the bundled libraries keep their own licenses (PHP License, OpenSSL,
+zlib, ...). Keep their notices if you redistribute the zip.

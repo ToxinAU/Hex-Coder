@@ -36,3 +36,8 @@ downloaded after install (PHP, Node, ...).
 - The AI gets the file list and the contents of text files (files named in your message first).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
+
+## Diff review (v0.8)
+
+Saving an AI-written file that already exists shows a colour diff (added and removed lines
+with a little context) and asks before overwriting. Works for Save, Save all and Run.

@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
@@ -29,6 +30,7 @@ import com.hex.coder.ai.Providers;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -299,12 +301,9 @@ public class MainActivity extends AppCompatActivity {
             all.setAllCaps(false);
             all.setText("Save all " + named.size() + " files");
             all.setOnClickListener(v -> {
-                int saved = 0;
-                for (CodeBlocks.Segment s : named) {
-                    if (saveFile(s.name, s.text, false)) saved++;
-                }
-                Toast.makeText(this, "Saved " + saved + " files in " + projects.current(),
-                        Toast.LENGTH_SHORT).show();
+                List<Change> changes = new ArrayList<>();
+                for (CodeBlocks.Segment s : named) changes.add(new Change(s.name, s.text));
+                saveWithReview(changes, null);
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -333,11 +332,11 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         if (seg.name != null && isRunnable(seg.name)) {
             header.addView(newAction("Run", v -> {
-                if (saveFile(seg.name, seg.text, true)) {
+                saveWithReview(Collections.singletonList(new Change(seg.name, seg.text)), () -> {
                     Intent intent = new Intent(this, PreviewActivity.class);
                     intent.putExtra(PreviewActivity.EXTRA_PATH, seg.name);
                     startActivity(intent);
-                }
+                });
             }));
         }
         header.addView(newAction("Copy", v -> copyCode(seg.text)));
@@ -382,30 +381,111 @@ public class MainActivity extends AppCompatActivity {
 
     private void saveCode(CodeBlocks.Segment seg) {
         if (seg.name != null) {
-            saveFile(seg.name, seg.text, true);
+            saveWithReview(Collections.singletonList(new Change(seg.name, seg.text)), null);
         } else {
             Dialogs.prompt(this, "File name", "index.html", guessName(seg.lang),
-                    name -> saveFile(name, seg.text, true));
+                    name -> saveWithReview(
+                            Collections.singletonList(new Change(name, seg.text)), null));
         }
     }
 
-    private boolean saveFile(String name, String code, boolean announce) {
-        if (!ProjectStore.validFileName(name)) {
-            Toast.makeText(this, "Invalid file name: " + name, Toast.LENGTH_SHORT).show();
-            return false;
+    private static final class Change {
+        final String name;
+        final String code;
+
+        Change(String name, String code) {
+            this.name = name;
+            this.code = code;
         }
+    }
+
+    /** Saves the files. Files that already exist and would change are shown as a diff first. */
+    private void saveWithReview(List<Change> changes, Runnable afterSave) {
         String project = projects.current();
-        try {
-            projects.write(project, name, code);
-            if (announce) {
-                Toast.makeText(this, "Saved " + name + " in " + project,
-                        Toast.LENGTH_SHORT).show();
+        SpannableStringBuilder diffText = new SpannableStringBuilder();
+        int changed = 0;
+        for (Change c : changes) {
+            if (!ProjectStore.validFileName(c.name)) {
+                Toast.makeText(this, "Invalid file name: " + c.name, Toast.LENGTH_SHORT).show();
+                return;
             }
-            return true;
-        } catch (IOException e) {
-            Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            return false;
+            if (!projects.exists(project, c.name)) continue;
+            String old;
+            try {
+                old = projects.read(project, c.name);
+            } catch (IOException e) {
+                continue;
+            }
+            if (old.equals(c.code)) continue;
+            appendDiff(diffText, c.name, DiffUtil.diff(old, c.code));
+            changed++;
         }
+        if (changed == 0) {
+            writeChanges(changes, afterSave);
+            return;
+        }
+
+        TextView body = new TextView(this);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextSize(12);
+        body.setTextColor(getColor(R.color.text));
+        body.setText(diffText);
+        body.setPadding(dp(16), dp(8), dp(16), dp(8));
+        HorizontalScrollView side = new HorizontalScrollView(this);
+        side.addView(body);
+        ScrollView vertical = new ScrollView(this);
+        vertical.addView(side);
+
+        new AlertDialog.Builder(this)
+                .setTitle(changed == 1 ? "Update this file?" : "Overwrite " + changed + " files?")
+                .setView(vertical)
+                .setPositiveButton("Apply", (d, w) -> writeChanges(changes, afterSave))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void writeChanges(List<Change> changes, Runnable afterSave) {
+        String project = projects.current();
+        int saved = 0;
+        String last = "";
+        for (Change c : changes) {
+            try {
+                projects.write(project, c.name, c.code);
+                saved++;
+                last = c.name;
+            } catch (IOException e) {
+                Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
+        if (saved == 0) return;
+        Toast.makeText(this, saved == 1 ? "Saved " + last + " in " + project
+                : "Saved " + saved + " files in " + project, Toast.LENGTH_SHORT).show();
+        if (afterSave != null) afterSave.run();
+    }
+
+    private void appendDiff(SpannableStringBuilder sb, String name, DiffUtil.Result r) {
+        int start = sb.length();
+        sb.append("▸ ").append(name).append("   +").append(String.valueOf(r.added))
+                .append(" −").append(String.valueOf(r.removed)).append('\n');
+        sb.setSpan(new StyleSpan(Typeface.BOLD), start, sb.length() - 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for (String line : r.lines) {
+            char kind = line.charAt(0);
+            int lineStart = sb.length();
+            if (kind == '~') {
+                sb.append("  …");
+            } else {
+                sb.append(kind).append(' ').append(line, 1, line.length());
+            }
+            int lineEnd = sb.length();
+            sb.append('\n');
+            if (kind == '+' || kind == '-') {
+                int color = getColor(kind == '+' ? R.color.diff_add_bg : R.color.diff_del_bg);
+                sb.setSpan(new BackgroundColorSpan(color), lineStart, lineEnd,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        sb.append('\n');
     }
 
     private static boolean isRunnable(String name) {

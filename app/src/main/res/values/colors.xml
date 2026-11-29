@@ -15,4 +15,6 @@
     <color name="syn_comment">#8A8A93</color>
     <color name="syn_tag">#BE185D</color>
     <color name="syn_attr">#0369A1</color>
+    <color name="diff_add_bg">#2616A34A</color>
+    <color name="diff_del_bg">#26DC2626</color>
 </resources>
