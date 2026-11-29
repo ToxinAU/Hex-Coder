@@ -50,6 +50,9 @@ public class EditorActivity extends AppCompatActivity {
         editor = findViewById(R.id.editor);
         gutter = findViewById(R.id.gutter);
         ((TextView) findViewById(R.id.fileTitle)).setText(path);
+        int textSize = getSharedPreferences("hexcoder", MODE_PRIVATE).getInt("editor_size", 14);
+        editor.setTextSize(textSize);
+        gutter.setTextSize(textSize);
 
         try {
             savedText = store.read(project, path);

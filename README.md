@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v1.5: theme and editor text size settings, keyboard input for Python scripts.
+
 v1.4: symbol bar, find and replace, auto-indent, file rename/duplicate, zip export/import, templates, regenerate.
 
 v1.3: preview URL with copy / browser / Wi-Fi sharing, background server; the AI keeps working with the screen off.

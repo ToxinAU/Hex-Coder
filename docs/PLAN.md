@@ -37,6 +37,11 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Settings and input (v1.5)
+
+Theme (follow system, light, dark) and editor text size in Settings. Python scripts can read
+input: type into the box under the console and tap send.
+
 ## Editing, files and projects (v1.4)
 
 - Editor: symbol bar above the keyboard (Tab, brackets, quotes, Undo, Redo), auto-indent,

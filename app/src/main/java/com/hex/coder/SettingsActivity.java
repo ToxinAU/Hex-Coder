@@ -11,6 +11,7 @@ import android.widget.Spinner;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
 
@@ -30,6 +31,9 @@ public class SettingsActivity extends AppCompatActivity {
     private EditText etPort;
     private SwitchCompat swLan;
     private SharedPreferences prefs;
+    private Spinner spTheme;
+    private Spinner spTextSize;
+    private static final int[] TEXT_SIZES = {12, 13, 14, 16, 18, 20};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,6 +52,19 @@ public class SettingsActivity extends AppCompatActivity {
         etPort.setText(String.valueOf(prefs.getInt("server_port", 8080)));
         swLan.setChecked(prefs.getBoolean("server_lan", false));
 
+        spTheme = findViewById(R.id.spTheme);
+        spTheme.setAdapter(simpleAdapter(new String[]{"Follow system", "Light", "Dark"}));
+        spTheme.setSelection(prefs.getInt("theme", 0));
+        spTextSize = findViewById(R.id.spTextSize);
+        String[] sizeLabels = new String[TEXT_SIZES.length];
+        int sizeIndex = 2;
+        for (int i = 0; i < TEXT_SIZES.length; i++) {
+            sizeLabels[i] = TEXT_SIZES[i] + " sp";
+            if (TEXT_SIZES[i] == prefs.getInt("editor_size", 14)) sizeIndex = i;
+        }
+        spTextSize.setAdapter(simpleAdapter(sizeLabels));
+        spTextSize.setSelection(sizeIndex);
+
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
@@ -65,6 +82,13 @@ public class SettingsActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, RuntimesActivity.class)));
         findViewById(R.id.btnAddCustom).setOnClickListener(v -> addCustom());
         btnRemove.setOnClickListener(v -> removeCustom());
+    }
+
+    private ArrayAdapter<String> simpleAdapter(String[] items) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, items);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        return adapter;
     }
 
     private void reloadProviders(String selectId) {
@@ -109,7 +133,12 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, "Port must be between 1024 and 65535", Toast.LENGTH_SHORT).show();
             return;
         }
-        prefs.edit().putInt("server_port", port).putBoolean("server_lan", swLan.isChecked()).apply();
+        int theme = spTheme.getSelectedItemPosition();
+        prefs.edit().putInt("server_port", port).putBoolean("server_lan", swLan.isChecked())
+                .putInt("theme", theme)
+                .putInt("editor_size", TEXT_SIZES[spTextSize.getSelectedItemPosition()])
+                .apply();
+        AppCompatDelegate.setDefaultNightMode(HexApp.nightMode(theme));
         store.save(info.id, etKey.getText().toString().trim(), model);
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         finish();

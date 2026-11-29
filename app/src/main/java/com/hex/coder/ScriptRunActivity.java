@@ -2,6 +2,7 @@ package com.hex.coder;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -13,6 +14,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +29,7 @@ public class ScriptRunActivity extends AppCompatActivity {
     private TextView output;
     private ScrollView scroll;
     private ImageButton btnRunStop;
+    private EditText stdin;
     private File exe;
     private File home;
     private File workDir;
@@ -44,6 +48,12 @@ public class ScriptRunActivity extends AppCompatActivity {
         output = findViewById(R.id.output);
         scroll = findViewById(R.id.outputScroll);
         btnRunStop = findViewById(R.id.btnRunStop);
+        stdin = findViewById(R.id.stdinInput);
+        findViewById(R.id.btnStdin).setOnClickListener(v -> sendInput());
+        stdin.setOnEditorActionListener((v, actionId, event) -> {
+            sendInput();
+            return true;
+        });
         ((TextView) findViewById(R.id.scriptTitle)).setText(path);
 
         ProjectStore store = new ProjectStore(this);
@@ -106,6 +116,24 @@ public class ScriptRunActivity extends AppCompatActivity {
             append("\n[finished, exit code " + finalCode + "]\n");
             runOnUiThread(() -> setRunning(false));
         }, "hexcoder-script").start();
+    }
+
+    /** Sends a line to the program's standard input, so input() works. */
+    private void sendInput() {
+        Process p = process;
+        if (p == null || !running) return;
+        String text = stdin.getText().toString();
+        stdin.setText("");
+        append(text + "\n");
+        new Thread(() -> {
+            try {
+                OutputStream os = p.getOutputStream();
+                os.write((text + "\n").getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            } catch (IOException ignored) {
+                // the program has already ended
+            }
+        }, "hexcoder-stdin").start();
     }
 
     private void append(String text) {
