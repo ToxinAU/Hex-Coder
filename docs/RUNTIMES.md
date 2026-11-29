@@ -56,8 +56,9 @@ Run it from GitHub: Actions, "Build runtimes", Run workflow. It uploads the zips
 `runtimes` release and commits the updated `runtimes.json`. The workflow lives in
 `docs/build-runtimes.yml.example`; copy it to `.github/workflows/build-runtimes.yml`.
 
-Status: written but not yet run. If it fails, the Actions log shows which package or library
-was missing.
+Status: built and checked. The zips contain aarch64 binaries and every shared library they
+need (verified with readelf). Running them on a phone has not been tested yet. If a runtime
+fails to start, the console shows the linker error.
 
 Licenses: PHP and the bundled libraries keep their own licenses (PHP License, OpenSSL,
 zlib, ...). Keep their notices if you redistribute the zip.
