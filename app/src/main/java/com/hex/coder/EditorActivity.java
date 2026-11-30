@@ -40,6 +40,9 @@ public class EditorActivity extends AppCompatActivity {
     private boolean applyingIndent;
 
     private final Runnable highlightTask = () -> highlighter.apply(editor.getText());
+    private final Runnable autosaveTask = () -> {
+        if (savedText != null && !agentBusy) save();
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -90,6 +93,8 @@ public class EditorActivity extends AppCompatActivity {
                 updateGutter(s);
                 handler.removeCallbacks(highlightTask);
                 handler.postDelayed(highlightTask, 250);
+                handler.removeCallbacks(autosaveTask);
+                handler.postDelayed(autosaveTask, 1500);
             }
         });
 

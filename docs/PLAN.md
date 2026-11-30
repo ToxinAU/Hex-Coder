@@ -37,6 +37,20 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## pip and automatic saving (v2.2)
+
+- **Python packages** (More menu): type package names or tap a suggestion (requests, flask,
+  beautifulsoup4, rich, pyyaml, ...), Install, and remove with a long-press. pip itself is
+  downloaded once from PyPI (checked with PyPI's sha256) and run from the zip, packages go to
+  one folder that every Python run uses. A script that fails with "No module named x" offers
+  to install it. The agent can install packages itself with `@pip`.
+- Only pure-Python packages install. numpy, pandas, pillow and similar need a compiler (or a
+  prebuilt Android bundle, a possible future runtime).
+- Agent mode is on by default and saves files by itself: a code block without a path comment
+  gets a file name from its language (main.py, index.html, style.css, script.js, server.js,
+  index.php, ...), short snippets and shell blocks are not saved. The editor saves 1.5 s after
+  you stop typing.
+
 ## Editor AI and model picker (v2.1)
 
 - Open any file and use the bar under the editor: type what you want and the AI works on the

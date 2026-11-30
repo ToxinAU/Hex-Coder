@@ -98,6 +98,7 @@ public class ScriptRunActivity extends AppCompatActivity {
                 env.put("LD_LIBRARY_PATH", old == null || old.isEmpty() ? libs : libs + ":" + old);
                 env.put("PYTHONHOME", home.getAbsolutePath());
                 env.put("PYTHONDONTWRITEBYTECODE", "1");
+                env.put("PYTHONPATH", PipManager.pylibs(getApplicationContext()).getAbsolutePath());
                 env.put("HOME", workDir.getAbsolutePath());
                 RuntimeEnv.common(env, getApplicationContext(), home);
                 Process p = pb.start();
@@ -114,7 +115,10 @@ public class ScriptRunActivity extends AppCompatActivity {
             }
             int finalCode = code;
             append("\n[finished, exit code " + finalCode + "]\n");
-            runOnUiThread(() -> setRunning(false));
+            runOnUiThread(() -> {
+                setRunning(false);
+                offerInstall();
+            });
         }, "hexcoder-script").start();
     }
 
@@ -134,6 +138,22 @@ public class ScriptRunActivity extends AppCompatActivity {
                 // the program has already ended
             }
         }, "hexcoder-stdin").start();
+    }
+
+    /** A missing Python module is the most common failure: offer to install it with pip. */
+    private void offerInstall() {
+        String module = PipManager.missingModule(output.getText().toString());
+        if (module == null || destroyed) return;
+        String pkg = PipManager.pipNameFor(module);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Install " + pkg + "?")
+                .setMessage("The script needs the module \"" + module + "\". Install it with pip, "
+                        + "then run the script again.")
+                .setPositiveButton("Install", (d, w) -> startActivity(
+                        new Intent(this, PackagesActivity.class)
+                                .putExtra(PackagesActivity.EXTRA_INSTALL, pkg)))
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     private void append(String text) {

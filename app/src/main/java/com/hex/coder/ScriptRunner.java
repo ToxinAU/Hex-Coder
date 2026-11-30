@@ -50,6 +50,7 @@ final class ScriptRunner {
         env.put("LD_LIBRARY_PATH", old == null || old.isEmpty() ? libs : libs + ":" + old);
         env.put("PYTHONHOME", home.getAbsolutePath());
         env.put("PYTHONDONTWRITEBYTECODE", "1");
+        env.put("PYTHONPATH", PipManager.pylibs(context).getAbsolutePath());
         env.put("PHPRC", home.getAbsolutePath());
         env.put("HOME", dir.getAbsolutePath());
         RuntimeEnv.common(env, context, home);

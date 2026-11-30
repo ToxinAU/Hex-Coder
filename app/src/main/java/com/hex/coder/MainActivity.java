@@ -128,10 +128,14 @@ public class MainActivity extends AppCompatActivity {
             menu.getMenu().add(0, 1, 1, "History");
             menu.getMenu().add(0, 2, 2, "Settings");
             menu.getMenu().add(0, 3, 3, "Runtimes");
+            menu.getMenu().add(0, 5, 4, "Python packages");
             menu.setOnMenuItemClickListener(item -> {
                 switch (item.getItemId()) {
                     case 4:
                         regenerate();
+                        break;
+                    case 5:
+                        startActivity(new Intent(this, PackagesActivity.class));
                         break;
                     case 1:
                         historyLauncher.launch(new Intent(this, HistoryActivity.class));
@@ -178,7 +182,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupAgentChip() {
         uiPrefs = getSharedPreferences("hexcoder", MODE_PRIVATE);
-        agent = uiPrefs.getBoolean("agent", false);
+        agent = uiPrefs.getBoolean("agent", true);
         btnAgent = findViewById(R.id.btnAgent);
         agentHint = findViewById(R.id.agentHint);
         btnAgent.setOnClickListener(v -> {
@@ -291,6 +295,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         emptyState.setVisibility(View.GONE);
+        if (agent) askBackground();
         input.setText("");
         autoReads = 0;
         resumes = 0;

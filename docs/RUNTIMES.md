@@ -73,4 +73,4 @@ zlib, ...). Keep their notices if you redistribute the zip.
 - **Python**: `.py` files run with `python -u file.py` in a console screen (output streams
   live, Stop and Run again from the toolbar). The zip contains the standard library under
   `lib/python3.x/`; the app sets `PYTHONHOME` to the runtime folder. Keyboard input works through the
-  box under the console. There is no `pip install` yet.
+  box under the console. `pip` works for pure-Python packages: More, Python packages.

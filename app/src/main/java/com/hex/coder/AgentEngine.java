@@ -5,9 +5,11 @@ import android.content.Context;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,7 +34,7 @@ final class AgentEngine {
             Pattern.compile("^@delete[ \\t]+(\\S+)[ \\t]*$", Pattern.MULTILINE);
     private static final Pattern FENCED = Pattern.compile("```.*?```", Pattern.DOTALL);
     private static final Pattern TOOL = Pattern.compile(
-            "^@(read|list|search|run|move|mkdir|done)\\b[ \\t]*(.*)$", Pattern.MULTILINE);
+            "^@(read|list|search|run|pip|move|mkdir|done)\\b[ \\t]*(.*)$", Pattern.MULTILINE);
     private static final Pattern MOVE_ARGS = Pattern.compile("^(\\S+)\\s*(?:->|=>|to)?\\s*(\\S+)$");
 
     static final class Op {
@@ -56,13 +58,15 @@ final class AgentEngine {
         final List<String> reads = new ArrayList<>();
         final List<String> searches = new ArrayList<>();
         final List<String> runs = new ArrayList<>();
+        final List<String> pips = new ArrayList<>();
         final List<String[]> moves = new ArrayList<>();
         final List<String> mkdirs = new ArrayList<>();
         String listPrefix; // null when @list was not used
         boolean done;
 
         boolean hasObservations() {
-            return !reads.isEmpty() || !searches.isEmpty() || !runs.isEmpty() || listPrefix != null;
+            return !reads.isEmpty() || !searches.isEmpty() || !runs.isEmpty() || !pips.isEmpty()
+                    || listPrefix != null;
         }
 
         List<String> labels() {
@@ -70,6 +74,7 @@ final class AgentEngine {
             for (String r : reads) out.add("read " + r);
             if (listPrefix != null) out.add("listed files");
             for (String s : searches) out.add("searched \"" + s + "\"");
+            if (!pips.isEmpty()) out.add("pip install " + join(pips));
             for (String r : runs) out.add("ran " + r);
             return out;
         }
@@ -117,6 +122,15 @@ final class AgentEngine {
     private AgentEngine() {
     }
 
+    private static String join(List<String> items) {
+        StringBuilder sb = new StringBuilder();
+        for (String item : items) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(item);
+        }
+        return sb.toString();
+    }
+
     // ---------- parsing ----------
 
     static Tools parseTools(String reply) {
@@ -141,6 +155,11 @@ final class AgentEngine {
                 case "run":
                     if (!clean(arg).isEmpty()) t.runs.add(clean(arg.split("\\s+")[0]));
                     break;
+                case "pip":
+                    for (String p : arg.split("[\\s,]+")) {
+                        if (PipManager.validPackage(p) && t.pips.size() < 8) t.pips.add(p);
+                    }
+                    break;
                 case "move": {
                     Matcher mm = MOVE_ARGS.matcher(arg);
                     if (mm.matches()) t.moves.add(new String[]{clean(mm.group(1)), clean(mm.group(2))});
@@ -160,10 +179,18 @@ final class AgentEngine {
     /** All actions that change the project. */
     static List<Op> parse(String reply) {
         List<Op> ops = new ArrayList<>();
-        for (CodeBlocks.Segment s : CodeBlocks.split(reply)) {
-            if (s.isCode && s.name != null && !s.text.contains("<<<<<<< SEARCH")) {
-                ops.add(new Op("write", s.name, s.text, null, null));
-            }
+        List<CodeBlocks.Segment> segments = CodeBlocks.split(reply);
+        Set<String> used = new HashSet<>();
+        for (CodeBlocks.Segment s : segments) {
+            if (s.isCode && s.name != null) used.add(s.name);
+        }
+        for (CodeBlocks.Segment s : segments) {
+            if (!s.isCode || s.text.contains("<<<<<<< SEARCH")) continue;
+            // A block without a file name still gets saved, under a name chosen from its language.
+            String name = s.name != null ? s.name : inferName(s, used);
+            if (name == null) continue;
+            used.add(name);
+            ops.add(new Op("write", name, s.text, null, null));
         }
         Matcher m = EDIT.matcher(reply);
         while (m.find()) {
@@ -177,6 +204,73 @@ final class AgentEngine {
             ops.add(new Op("delete", clean(d.group(1)), null, null, null));
         }
         return ops.size() > MAX_OPS ? new ArrayList<>(ops.subList(0, MAX_OPS)) : ops;
+    }
+
+    /**
+     * Picks a file name for a code block the AI forgot to name, from its language tag. Short
+     * snippets and shell or output blocks are not files, so they return null.
+     */
+    private static String inferName(CodeBlocks.Segment s, Set<String> used) {
+        int lines = 0;
+        for (String l : s.text.split("\n")) {
+            if (!l.trim().isEmpty()) lines++;
+        }
+        if (lines < 3) return null;
+        String body = s.text;
+        String lower = body.toLowerCase(Locale.ROOT);
+        String base;
+        switch (s.lang.toLowerCase(Locale.ROOT)) {
+            case "html":
+                if (!lower.contains("<html") && !lower.contains("<!doctype")) return null;
+                base = "index.html";
+                break;
+            case "css":
+                base = "style.css";
+                break;
+            case "js":
+            case "javascript":
+            case "mjs":
+                base = body.contains("createServer") || body.contains(".listen(")
+                        ? "server.js" : "script.js";
+                break;
+            case "php":
+                base = "index.php";
+                break;
+            case "py":
+            case "python":
+                base = "main.py";
+                break;
+            case "java":
+                base = "Main.java";
+                break;
+            case "c":
+                base = "main.c";
+                break;
+            case "cpp":
+            case "c++":
+                base = "main.cpp";
+                break;
+            case "go":
+                base = "main.go";
+                break;
+            case "rust":
+            case "rs":
+                base = "main.rs";
+                break;
+            case "ruby":
+            case "rb":
+                base = "main.rb";
+                break;
+            default:
+                return null;
+        }
+        if (!used.contains(base)) return base;
+        int dot = base.lastIndexOf('.');
+        for (int n = 2; n < 100; n++) {
+            String candidate = base.substring(0, dot) + "-" + n + base.substring(dot);
+            if (!used.contains(candidate)) return candidate;
+        }
+        return null;
     }
 
     /** Replaces edit blocks and delete lines in prose with a short readable line. */
@@ -365,6 +459,10 @@ final class AgentEngine {
         }
         for (String query : t.searches) {
             sb.append("\n[search ").append(query).append("]\n").append(search(store, project, query));
+        }
+        if (!t.pips.isEmpty()) {
+            sb.append("\n[pip install ").append(join(t.pips)).append("]\n")
+                    .append(PipManager.install(context, t.pips)).append('\n');
         }
         for (String path : t.runs) {
             sb.append("\n[run ").append(path).append("]\n")
