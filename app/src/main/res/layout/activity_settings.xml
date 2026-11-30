@@ -104,6 +104,13 @@
                 android:textColorHint="@color/text_secondary"
                 android:textSize="15sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPickModel"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pick model from provider" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

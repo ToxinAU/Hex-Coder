@@ -81,6 +81,11 @@ public class SettingsActivity extends AppCompatActivity {
         });
         reloadProviders(store.getProvider());
 
+        findViewById(R.id.btnPickModel).setOnClickListener(v -> {
+            Providers.Info info = providers.get(spinner.getSelectedItemPosition());
+            ModelPicker.pick(this, info, etKey.getText().toString().trim(),
+                    ModelPicker.customUrl(store, info.id), model -> etModel.setText(model));
+        });
         findViewById(R.id.btnSave).setOnClickListener(v -> save());
         findViewById(R.id.btnRuntimes).setOnClickListener(
                 v -> startActivity(new Intent(this, RuntimesActivity.class)));

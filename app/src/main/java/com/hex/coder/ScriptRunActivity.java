@@ -99,7 +99,7 @@ public class ScriptRunActivity extends AppCompatActivity {
                 env.put("PYTHONHOME", home.getAbsolutePath());
                 env.put("PYTHONDONTWRITEBYTECODE", "1");
                 env.put("HOME", workDir.getAbsolutePath());
-                env.put("TMPDIR", getCacheDir().getAbsolutePath());
+                RuntimeEnv.common(env, getApplicationContext(), home);
                 Process p = pb.start();
                 process = p;
                 try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {

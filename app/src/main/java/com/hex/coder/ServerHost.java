@@ -126,14 +126,22 @@ final class ServerHost {
                 } else {
                     runtime = new RuntimeProcess();
                     Map<String, String> env = new HashMap<>();
+                    RuntimeEnv.common(env, app, config.home);
                     RuntimeProcess.CommandBuilder command;
                     if (config.mode.equals("php")) {
                         env.put("PHPRC", config.home.getAbsolutePath());
-                        command = (p, host) -> Arrays.asList(config.exe.getAbsolutePath(), "-S",
-                                host + ":" + p, "-t", config.docRoot.getAbsolutePath());
+                        command = (p, host) -> {
+                            List<String> c = new ArrayList<>();
+                            c.add(config.exe.getAbsolutePath());
+                            c.addAll(RuntimeEnv.phpFlags(app));
+                            c.addAll(Arrays.asList("-S", host + ":" + p, "-t",
+                                    config.docRoot.getAbsolutePath()));
+                            return c;
+                        };
                     } else {
+                        String conf = RuntimeEnv.opensslConf(config.home).getAbsolutePath();
                         command = (p, host) -> Arrays.asList(config.exe.getAbsolutePath(),
-                                config.script);
+                                "--openssl-config=" + conf, config.script);
                     }
                     boundPort = runtime.start(config.home, config.docRoot, preferredPort, lanShare,
                             command, env, ServerHost::log);

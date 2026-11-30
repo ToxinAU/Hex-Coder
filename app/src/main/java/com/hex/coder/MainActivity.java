@@ -47,33 +47,8 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String SYSTEM_PROMPT =
-            "You are Hex Coder, an AI coding assistant inside an Android app. Be concise. "
-                    + "Put code in fenced blocks and start each block with a comment naming "
-                    + "the file, for example // index.html. For web pages, write self-contained "
-                    + "HTML, CSS and JavaScript that runs without any build step. "
-                    + "The user's project files are listed below. When you create or change a file, "
-                    + "output the COMPLETE new content of that file in a fenced code block whose "
-                    + "first line is a comment with the file path. Never output partial files. "
-                    + "If you need to see a file whose content is not included, reply with ONLY "
-                    + "lines of the form '@read path/to/file' (one per line) and nothing else; the "
-                    + "app will send you those files.";
-    private static final String AGENT_PROMPT =
-            "AGENT MODE: you work like an autonomous coding agent inside the user's project and "
-                    + "may take many steps. Your file changes are applied automatically. Tools, one "
-                    + "per line, never inside code blocks: "
-                    + "(1) create or fully replace a file: a fenced code block whose first line is a "
-                    + "comment with the path, containing the COMPLETE file; "
-                    + "(2) change part of a file: '@edit path/to/file', then '<<<<<<< SEARCH', the exact "
-                    + "existing text (enough lines to be unique), '=======', the new text, "
-                    + "'>>>>>>> REPLACE' (repeat the @edit line for every change); "
-                    + "(3) '@delete path', '@move from to', '@mkdir path'; "
-                    + "(4) look around: '@read path', '@list' or '@list folder', '@search text'; "
-                    + "(5) '@run path' runs a .py, .js or .php file (30 s limit) and returns its output. "
-                    + "After each step you get the results and continue on your own. For a big task "
-                    + "start with a short numbered plan, then do the steps. Do not ask for permission, "
-                    + "just do the work. When the whole task is finished, put a line containing only "
-                    + "@done at the end of your reply, after a short summary.";
+    private static final String SYSTEM_PROMPT = Prompts.SYSTEM;
+    private static final String AGENT_PROMPT = Prompts.AGENT;
     private static final int CONTEXT_CHARS = 40000;
     private static final int MAX_AUTO_READS = 3;
     private static final int MAX_RESUMES = 8;
@@ -113,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean agent;
     private TextView btnAgent;
     private View keyButton;
+    private TextView btnModel;
     private TextView agentHint;
     private String chatId;
 
@@ -140,6 +116,8 @@ public class MainActivity extends AppCompatActivity {
         setupAgentChip();
         keyButton = findViewById(R.id.btnAddKey);
         keyButton.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        btnModel = findViewById(R.id.btnModel);
+        btnModel.setOnClickListener(v -> ModelPicker.show(this, store, this::refreshHeader));
 
         findViewById(R.id.btnNew).setOnClickListener(v -> newChat());
         findViewById(R.id.btnFiles).setOnClickListener(
@@ -182,12 +160,19 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshHeader();
+    }
+
+    private void refreshHeader() {
         String providerId = store.getProvider();
         Providers.Info info = Providers.get(providerId, store.customProviders());
         projectLabel.setText(projects.current() + "  \u00b7  "
                 + store.getModel(providerId, info.defaultModel));
         keyButton.setVisibility(store.getKey(providerId).isEmpty() && !info.custom
                 ? View.VISIBLE : View.GONE);
+        String model = store.getModel(providerId, info.defaultModel);
+        int slash = model.lastIndexOf('/');
+        btnModel.setText((slash >= 0 ? model.substring(slash + 1) : model) + " \u25be");
         updateAgentChip();
     }
 

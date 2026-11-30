@@ -19,6 +19,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.IOException;
+import java.util.List;
 
 public class EditorActivity extends AppCompatActivity {
 
@@ -33,6 +34,8 @@ public class EditorActivity extends AppCompatActivity {
     private SyntaxHighlighter highlighter;
     private String savedText;
     private int gutterLines = -1;
+    private AgentSession session;
+    private boolean agentBusy;
     private int indentAt = -1;
     private boolean applyingIndent;
 
@@ -101,6 +104,7 @@ public class EditorActivity extends AppCompatActivity {
         }
 
         buildSymbolBar();
+        setupAgent();
         findViewById(R.id.btnFind).setOnClickListener(v -> showFind());
         findViewById(R.id.btnSave).setOnClickListener(v -> {
             if (save()) Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
@@ -130,6 +134,109 @@ public class EditorActivity extends AppCompatActivity {
             }
         } finally {
             applyingIndent = false;
+        }
+    }
+
+    // ---------- AI bar ----------
+
+    private void setupAgent() {
+        SecureStore secure = new SecureStore(this);
+        TextView btnModel = findViewById(R.id.btnModel);
+        Runnable refreshModel = () -> {
+            String providerId = secure.getProvider();
+            String model = secure.getModel(providerId,
+                    com.hex.coder.ai.Providers.get(providerId, secure.customProviders()).defaultModel);
+            int slash = model.lastIndexOf('/');
+            btnModel.setText((slash >= 0 ? model.substring(slash + 1) : model) + " \u25be");
+        };
+        refreshModel.run();
+        btnModel.setOnClickListener(v -> ModelPicker.show(this, secure, refreshModel));
+
+        EditText input = findViewById(R.id.agentInput);
+        android.widget.ImageButton send = findViewById(R.id.btnAgentSend);
+        View statusRow = findViewById(R.id.agentStatusRow);
+        TextView status = findViewById(R.id.agentStatus);
+        View undo = findViewById(R.id.btnAgentUndo);
+        View symbols = findViewById(R.id.symbolWrap);
+
+        // The symbol bar belongs to the editor, so hide it while typing to the AI.
+        input.setOnFocusChangeListener((v, hasFocus) ->
+                symbols.setVisibility(hasFocus ? View.GONE : View.VISIBLE));
+
+        session = new AgentSession(this);
+        session.setListener(new AgentSession.Listener() {
+            @Override
+            public void onStatus(String text) {
+                statusRow.setVisibility(View.VISIBLE);
+                status.setText(text);
+            }
+
+            @Override
+            public void onMessage(String prose) {
+                statusRow.setVisibility(View.VISIBLE);
+                status.setText(prose);
+            }
+
+            @Override
+            public void onStep(AgentEngine.Result result) {
+                reloadFromDisk();
+                StringBuilder sb = new StringBuilder();
+                for (String d : result.done) sb.append("\u2713 ").append(d).append('\n');
+                for (String f : result.failed) sb.append("\u2717 ").append(f).append('\n');
+                statusRow.setVisibility(View.VISIBLE);
+                status.setText(sb.toString().trim());
+            }
+
+            @Override
+            public void onFinished(String error) {
+                agentBusy = false;
+                send.setImageResource(R.drawable.ic_send);
+                reloadFromDisk();
+                statusRow.setVisibility(View.VISIBLE);
+                if (error != null) status.setText(error);
+                undo.setVisibility(session.hasChanges() ? View.VISIBLE : View.GONE);
+            }
+        });
+
+        undo.setOnClickListener(v -> {
+            session.undoAll();
+            reloadFromDisk();
+            undo.setVisibility(View.GONE);
+            status.setText("Changes undone");
+        });
+        send.setOnClickListener(v -> {
+            if (agentBusy) {
+                session.stop();
+                return;
+            }
+            String text = input.getText().toString().trim();
+            if (text.isEmpty()) return;
+            if (!save()) return;
+            input.setText("");
+            undo.setVisibility(View.GONE);
+            agentBusy = true;
+            send.setImageResource(R.drawable.ic_stop);
+            session.send(text, path);
+        });
+    }
+
+    /** Shows what the AI wrote: reloads the open file if it changed on disk. */
+    private void reloadFromDisk() {
+        try {
+            String text = store.read(project, path);
+            if (text.equals(editor.getText().toString())) {
+                savedText = text;
+                return;
+            }
+            int cursor = Math.min(Math.max(editor.getSelectionStart(), 0), text.length());
+            editor.setText(text);
+            savedText = text;
+            editor.setSelection(cursor);
+            highlighter.apply(editor.getText());
+            updateGutter(editor.getText());
+        } catch (IOException e) {
+            Toast.makeText(this, "This file was removed or moved by the AI", Toast.LENGTH_LONG).show();
+            finish();
         }
     }
 
@@ -267,6 +374,7 @@ public class EditorActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (session != null) session.setListener(null);
         handler.removeCallbacksAndMessages(null);
     }
 

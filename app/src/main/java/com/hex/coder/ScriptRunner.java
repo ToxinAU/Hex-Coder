@@ -36,6 +36,10 @@ final class ScriptRunner {
         List<String> command = new ArrayList<>();
         command.add(exe.getAbsolutePath());
         if (id.equals("python")) command.add("-u");
+        if (id.equals("php")) command.addAll(RuntimeEnv.phpFlags(context));
+        if (id.equals("node")) {
+            command.add("--openssl-config=" + RuntimeEnv.opensslConf(home).getAbsolutePath());
+        }
         command.add(path);
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(dir);
@@ -48,7 +52,7 @@ final class ScriptRunner {
         env.put("PYTHONDONTWRITEBYTECODE", "1");
         env.put("PHPRC", home.getAbsolutePath());
         env.put("HOME", dir.getAbsolutePath());
-        env.put("TMPDIR", context.getCacheDir().getAbsolutePath());
+        RuntimeEnv.common(env, context, home);
 
         final Process process;
         try {

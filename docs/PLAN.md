@@ -37,6 +37,18 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Editor AI and model picker (v2.1)
+
+- Open any file and use the bar under the editor: type what you want and the AI works on the
+  project right there, step by step. The open file reloads as it changes, a status line shows
+  what it is doing, and Undo reverts the whole run. Stop interrupts it. It keeps running with
+  the screen off.
+- Model button next to the input (chat and editor): pick a provider, then a model from a list
+  fetched with your API key. For a custom provider enter name, URL and key and the models are
+  loaded automatically. Settings has "Pick model from provider" too.
+- Runtime fixes: PHP runs without opcache and with app-owned temp folders; Node and Python get
+  an empty OpenSSL config, because the Termux paths they look for are not readable.
+
 ## Autonomous agent (v2.0)
 
 Agent mode now works in a loop, like an editor agent. The AI can create, edit, move, delete

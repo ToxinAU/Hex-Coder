@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v2.1: AI bar inside the editor, model picker with automatic model lists, PHP/Node start fixes.
+
 v2.0: autonomous agent loop (creates files, reads, searches, runs scripts, continues until done); stronger reconnect in the background.
 
 v1.5: theme and editor text size settings, keyboard input for Python scripts.

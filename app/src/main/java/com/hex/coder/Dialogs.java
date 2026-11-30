@@ -15,6 +15,38 @@ final class Dialogs {
     private Dialogs() {
     }
 
+    /** Dialog with several text fields; secret fields are masked. Empty fields are allowed. */
+    static void promptFields(Context context, String title, String[] hints, boolean[] secret,
+                             Consumer<String[]> onOk) {
+        int pad = Math.round(20 * context.getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        EditText[] fields = new EditText[hints.length];
+        for (int i = 0; i < hints.length; i++) {
+            fields[i] = new EditText(context);
+            fields[i].setHint(hints[i]);
+            fields[i].setSingleLine(true);
+            if (secret[i]) {
+                fields[i].setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            }
+            box.addView(fields[i]);
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("OK", (d, w) -> {
+                    String[] values = new String[fields.length];
+                    for (int i = 0; i < fields.length; i++) {
+                        values[i] = fields[i].getText().toString().trim();
+                    }
+                    onOk.accept(values);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     /** Shows a dialog with two text fields; both must be filled in. */
     static void prompt2(Context context, String title, String hint1, String hint2,
                         BiConsumer<String, String> onOk) {
