@@ -38,6 +38,9 @@
         <activity android:name=".RuntimesActivity" />
         <activity android:name=".ScriptRunActivity" />
         <activity android:name=".PackagesActivity" />
+        <activity
+            android:name=".TerminalActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

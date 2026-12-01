@@ -179,7 +179,10 @@ public class FilesActivity extends AppCompatActivity {
         PopupMenu menu = new PopupMenu(this, anchor);
         menu.getMenu().add(0, 1, 0, "Export project as zip");
         menu.getMenu().add(0, 2, 1, "Import project from zip");
-        if (!store.isExternal(store.current())) menu.getMenu().add(0, 3, 2, "Delete this project");
+        menu.getMenu().add(0, 4, 2, "Push to GitHub");
+        menu.getMenu().add(0, 5, 3, "Pull from GitHub as new project");
+        menu.getMenu().add(0, 6, 4, "GitHub settings");
+        if (!store.isExternal(store.current())) menu.getMenu().add(0, 3, 9, "Delete this project");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -189,6 +192,15 @@ public class FilesActivity extends AppCompatActivity {
                     zipPicker.launch(new String[]{"application/zip", "application/x-zip-compressed",
                             "application/octet-stream"});
                     break;
+                case 4:
+                    pushToGithub();
+                    break;
+                case 5:
+                    pullFromGithub();
+                    break;
+                case 6:
+                    editGithub(null);
+                    break;
                 default:
                     confirmDeleteProject();
                     break;
@@ -196,6 +208,105 @@ public class FilesActivity extends AppCompatActivity {
             return true;
         });
         menu.show();
+    }
+
+    // ---------- GitHub ----------
+
+    private GitHubSync.Config githubConfig() {
+        SecureStore secure = new SecureStore(this);
+        String token = secure.githubToken();
+        String repo = secure.githubRepo();
+        String branch = secure.githubBranch();
+        if (token.isEmpty() || repo.isEmpty()) return null;
+        return new GitHubSync.Config(token, repo, branch.isEmpty() ? "main" : branch);
+    }
+
+    private void editGithub(Runnable afterSave) {
+        SecureStore secure = new SecureStore(this);
+        Dialogs.promptFields(this, "GitHub",
+                new String[]{"Token (Contents: read and write)", "Repository, e.g. owner/name",
+                        "Branch, e.g. main"},
+                new boolean[]{true, false, false},
+                new String[]{secure.githubToken(), secure.githubRepo(), secure.githubBranch()},
+                v -> {
+                    String branch = v[2].isEmpty() ? "main" : v[2];
+                    if (v[0].isEmpty() || !v[1].matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+                            || !branch.matches("[A-Za-z0-9._/-]+")) {
+                        toast("Enter a token, a repository like owner/name and a branch");
+                        return;
+                    }
+                    secure.saveGithub(v[0], v[1], branch);
+                    toast("GitHub settings saved");
+                    if (afterSave != null) afterSave.run();
+                });
+    }
+
+    private void pushToGithub() {
+        GitHubSync.Config config = githubConfig();
+        if (config == null) {
+            editGithub(this::pushToGithub);
+            return;
+        }
+        Dialogs.prompt(this, "Commit message to " + config.repo, "Update from Hex Coder",
+                "Update from Hex Coder", message -> {
+                    toast("Pushing\u2026");
+                    String project = store.current();
+                    new Thread(() -> {
+                        String result;
+                        try {
+                            result = GitHubSync.push(store, project, config, message);
+                        } catch (IOException e) {
+                            result = "Push failed: " + e.getMessage();
+                        }
+                        String shown = result;
+                        runOnUiThread(() -> showResult("GitHub", shown));
+                    }, "hexcoder-push").start();
+                });
+    }
+
+    private void pullFromGithub() {
+        GitHubSync.Config config = githubConfig();
+        if (config == null) {
+            editGithub(this::pullFromGithub);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Pull " + config.repo + " (" + config.branch + ")?")
+                .setMessage("The repository is downloaded as a new project. Your current project "
+                        + "is not changed.")
+                .setPositiveButton("Pull", (d, w) -> {
+                    toast("Downloading\u2026");
+                    new Thread(() -> {
+                        String result;
+                        try {
+                            File zip = GitHubSync.downloadZip(config, getCacheDir());
+                            try (InputStream in = new java.io.FileInputStream(zip)) {
+                                String name = config.repo.substring(config.repo.indexOf('/') + 1);
+                                result = "Imported as project " + ProjectZip.importZip(
+                                        store, in, name, getCacheDir());
+                            } finally {
+                                zip.delete();
+                            }
+                        } catch (IOException e) {
+                            result = "Pull failed: " + e.getMessage();
+                        }
+                        String shown = result;
+                        runOnUiThread(() -> {
+                            refresh();
+                            showResult("GitHub", shown);
+                        });
+                    }, "hexcoder-pull").start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showResult(String title, String message) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void exportProject() {

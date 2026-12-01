@@ -61,7 +61,7 @@ final class PipManager {
         return dir;
     }
 
-    private static File pipWheel(Context context) {
+    static File pipWheel(Context context) {
         File dir = new File(context.getFilesDir(), "pytools");
         dir.mkdirs();
         return new File(dir, "pip.whl");

@@ -37,6 +37,19 @@ downloaded after install (PHP, Node, ...).
   For files that did not fit, it can answer with `@read path` lines and the app sends them
   automatically (up to 3 rounds per message).
 
+## Terminal and GitHub (v2.3)
+
+- **Terminal** (More menu): type commands, they run in the Android shell with the project as
+  the working directory. `cd`, `clear`, `history`, `exit`, `help` are built in; `php`, `node`,
+  `python` and `pip` work once the runtimes are installed (launcher scripts set the library
+  path, config and package folder). While a program runs, your typing is sent to it as input;
+  the stop button ends it. `pip install x` goes to the same package folder as the Packages screen.
+- **GitHub** (Files, top-right menu): "GitHub settings" stores a token, `owner/name` and branch
+  (encrypted). "Push to GitHub" makes one commit with the files that differ from the branch
+  (a missing branch is created from the default branch; files only on GitHub are not deleted).
+  "Pull from GitHub as new project" downloads the branch as a new project. Uses the REST API,
+  so no git program is needed. The token needs Contents: read and write.
+
 ## pip and automatic saving (v2.2)
 
 - **Python packages** (More menu): type package names or tap a suggestion (requests, flask,

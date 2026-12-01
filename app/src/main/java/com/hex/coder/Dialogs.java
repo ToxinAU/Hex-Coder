@@ -18,6 +18,14 @@ final class Dialogs {
     /** Dialog with several text fields; secret fields are masked. Empty fields are allowed. */
     static void promptFields(Context context, String title, String[] hints, boolean[] secret,
                              Consumer<String[]> onOk) {
+        String[] empty = new String[hints.length];
+        java.util.Arrays.fill(empty, "");
+        promptFields(context, title, hints, secret, empty, onOk);
+    }
+
+    /** Same, with starting text for each field. */
+    static void promptFields(Context context, String title, String[] hints, boolean[] secret,
+                             String[] initial, Consumer<String[]> onOk) {
         int pad = Math.round(20 * context.getResources().getDisplayMetrics().density);
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -27,6 +35,7 @@ final class Dialogs {
             fields[i] = new EditText(context);
             fields[i].setHint(hints[i]);
             fields[i].setSingleLine(true);
+            fields[i].setText(initial[i]);
             if (secret[i]) {
                 fields[i].setInputType(android.text.InputType.TYPE_CLASS_TEXT
                         | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);

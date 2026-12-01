@@ -128,7 +128,8 @@ public class MainActivity extends AppCompatActivity {
             menu.getMenu().add(0, 1, 1, "History");
             menu.getMenu().add(0, 2, 2, "Settings");
             menu.getMenu().add(0, 3, 3, "Runtimes");
-            menu.getMenu().add(0, 5, 4, "Python packages");
+            menu.getMenu().add(0, 6, 4, "Terminal");
+            menu.getMenu().add(0, 5, 5, "Python packages");
             menu.setOnMenuItemClickListener(item -> {
                 switch (item.getItemId()) {
                     case 4:
@@ -136,6 +137,9 @@ public class MainActivity extends AppCompatActivity {
                         break;
                     case 5:
                         startActivity(new Intent(this, PackagesActivity.class));
+                        break;
+                    case 6:
+                        startActivity(new Intent(this, TerminalActivity.class));
                         break;
                     case 1:
                         historyLauncher.launch(new Intent(this, HistoryActivity.class));

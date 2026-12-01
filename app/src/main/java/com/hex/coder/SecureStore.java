@@ -36,6 +36,23 @@ public final class SecureStore {
         }
     }
 
+    public String githubToken() {
+        return prefs.getString("gh_token", "");
+    }
+
+    public String githubRepo() {
+        return prefs.getString("gh_repo", "");
+    }
+
+    public String githubBranch() {
+        return prefs.getString("gh_branch", "main");
+    }
+
+    public void saveGithub(String token, String repo, String branch) {
+        prefs.edit().putString("gh_token", token).putString("gh_repo", repo)
+                .putString("gh_branch", branch).apply();
+    }
+
     public String getProvider() {
         return prefs.getString("provider", "anthropic");
     }

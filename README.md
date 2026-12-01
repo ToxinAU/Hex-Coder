@@ -16,6 +16,8 @@ Open the project in Android Studio and run, or add `docs/build.yml.example` as `
 
 ## Status
 
+v2.3: Terminal screen and GitHub push/pull from the app.
+
 v2.2: pip install for Python (Python packages screen, @pip for the agent), automatic file names and saving.
 
 v2.1: AI bar inside the editor, model picker with automatic model lists, PHP/Node start fixes.
