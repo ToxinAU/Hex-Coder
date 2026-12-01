@@ -3,27 +3,41 @@ name: Probe Termux packages
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: List python packages in the Termux repo
         run: |
           curl -sL https://packages.termux.dev/apt/termux-main/dists/stable/main/binary-aarch64/Packages -o Packages
-          echo "total packages: $(grep -c '^Package:' Packages)"
           python3 - <<'PY'
           import re
           blocks = open("Packages").read().split("\n\n")
           rows = []
           for b in blocks:
               m = re.search(r"^Package: (.+)$", b, re.M)
-              if not m: continue
+              if not m:
+                  continue
               name = m.group(1)
-              if name.startswith("python-") or name in ("python", "pycryptodome", "libopenblas", "openssl"):
+              if name.startswith("python-") or name in ("python", "libopenblas", "openssl"):
                   v = re.search(r"^Version: (.+)$", b, re.M).group(1)
                   size = int(re.search(r"^Installed-Size: (\d+)$", b, re.M).group(1))
                   dep = re.search(r"^Depends: (.+)$", b, re.M)
                   rows.append((name, v, size, dep.group(1) if dep else ""))
-          for r in sorted(rows):
-              print("PKG|%s|%s|%dKB|%s" % r)
+          total = len(re.findall(r"^Package:", open("Packages").read(), re.M))
+          with open("docs/termux-python-packages.txt", "w") as f:
+              f.write("total packages: %d\n" % total)
+              for r in sorted(rows):
+                  f.write("%s|%s|%dKB|%s\n" % r)
           PY
+      - name: Save the list in the repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add docs/termux-python-packages.txt
+          git commit -m "Termux python package list" || exit 0
+          git push
