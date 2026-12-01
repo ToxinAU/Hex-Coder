@@ -1,0 +1,29 @@
+name: Probe Termux packages
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List python packages in the Termux repo
+        run: |
+          curl -sL https://packages.termux.dev/apt/termux-main/dists/stable/main/binary-aarch64/Packages -o Packages
+          echo "total packages: $(grep -c '^Package:' Packages)"
+          python3 - <<'PY'
+          import re
+          blocks = open("Packages").read().split("\n\n")
+          rows = []
+          for b in blocks:
+              m = re.search(r"^Package: (.+)$", b, re.M)
+              if not m: continue
+              name = m.group(1)
+              if name.startswith("python-") or name in ("python", "pycryptodome", "libopenblas", "openssl"):
+                  v = re.search(r"^Version: (.+)$", b, re.M).group(1)
+                  size = int(re.search(r"^Installed-Size: (\d+)$", b, re.M).group(1))
+                  dep = re.search(r"^Depends: (.+)$", b, re.M)
+                  rows.append((name, v, size, dep.group(1) if dep else ""))
+          for r in sorted(rows):
+              print("PKG|%s|%s|%dKB|%s" % r)
+          PY
